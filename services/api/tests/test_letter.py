@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 
-from app import letter
+from app import fax, letter, solapi_fax
 from app.main import app
 
 
@@ -74,6 +74,62 @@ def test_generate_inkback_reply_rejects_empty_content() -> None:
     response = client.post("/letters/inkback", json={"content": "   "})
 
     assert response.status_code == 422
+
+
+def test_generate_inkback_reply_from_received_fax(monkeypatch, tmp_path) -> None:
+    incoming_directory = tmp_path / "incoming"
+    incoming_directory.mkdir()
+    document_path = incoming_directory / "received.pdf"
+    document_path.write_bytes(b"%PDF-received-letter")
+    monkeypatch.setattr(fax, "FAX_DATABASE_PATH", tmp_path / "fax.db")
+    monkeypatch.setattr(letter, "LETTER_DATABASE_PATH", tmp_path / "archive.db")
+    monkeypatch.setattr(solapi_fax, "RECEIVED_FAX_DIRECTORY", incoming_directory)
+    event_id = fax.save_fax_event(
+        direction=fax.FaxDirection.incoming,
+        remote_number="02-1234-5678",
+        text="수신 팩스 1페이지",
+        event_status="received",
+        created_at=datetime.now(timezone.utc),
+        document_path=str(document_path),
+    )
+    received: list[tuple[letter.InkbackFaxInput, object]] = []
+
+    def fake_generate(request, path):
+        received.append((request, path))
+        return {"run_id": "fax-run", "content": "팩스를 읽고 만든 답장", "image_file": "reply.jpg"}
+
+    monkeypatch.setattr(letter, "generate_inkback_fax_reply", fake_generate)
+
+    response = client.post(
+        "/letters/inkback/from-fax",
+        json={"event_id": event_id, "family_id": "p01", "child_age": 25},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["run_id"] == "fax-run"
+    assert received[0][0].event_id == event_id
+    assert received[0][1] == document_path.resolve()
+
+
+def test_generate_inkback_reply_rejects_unstored_fax_path(monkeypatch, tmp_path) -> None:
+    incoming_directory = tmp_path / "incoming"
+    incoming_directory.mkdir()
+    outside_document = tmp_path / "outside.pdf"
+    outside_document.write_bytes(b"%PDF-outside")
+    monkeypatch.setattr(fax, "FAX_DATABASE_PATH", tmp_path / "fax.db")
+    monkeypatch.setattr(solapi_fax, "RECEIVED_FAX_DIRECTORY", incoming_directory)
+    event_id = fax.save_fax_event(
+        direction=fax.FaxDirection.incoming,
+        remote_number="02-1234-5678",
+        text="잘못된 경로",
+        event_status="received",
+        created_at=datetime.now(timezone.utc),
+        document_path=str(outside_document),
+    )
+
+    response = client.post("/letters/inkback/from-fax", json={"event_id": event_id})
+
+    assert response.status_code == 404
 
 
 def test_list_archived_replies_newest_first(monkeypatch, tmp_path) -> None:

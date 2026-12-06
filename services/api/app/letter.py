@@ -49,6 +49,12 @@ class InkbackLetterResponse(GeneratedLetterResponse):
     image_file: str
 
 
+class InkbackFaxInput(BaseModel):
+    event_id: int
+    family_id: str = "p01"
+    child_age: int = 25
+
+
 class ArchivedLetterListItem(BaseModel):
     id: int
     content_preview: str
@@ -61,10 +67,24 @@ def generate_random_reply() -> str:
 
 
 def generate_inkback_reply(request: InkbackLetterInput) -> dict[str, str]:
+    return run_inkback(request.model_dump())
+
+
+def generate_inkback_fax_reply(request: InkbackFaxInput, document_path: Path) -> dict[str, str]:
+    return run_inkback(
+        {
+            "fax_path": str(document_path),
+            "family_id": request.family_id,
+            "child_age": request.child_age,
+        }
+    )
+
+
+def run_inkback(payload: dict[str, object]) -> dict[str, str]:
     process = subprocess.run(
         [sys.executable, "api_generate.py"],
         cwd=INKBACK_DIRECTORY,
-        input=request.model_dump_json(),
+        input=json.dumps(payload, ensure_ascii=False),
         text=True,
         encoding="utf-8",
         capture_output=True,
@@ -82,6 +102,20 @@ def generate_inkback_reply(request: InkbackLetterInput) -> dict[str, str]:
     if not all(isinstance(result.get(key), str) and result[key] for key in ("run_id", "content", "image_file")):
         raise RuntimeError("Inkback 결과가 올바르지 않습니다.")
     return result
+
+
+def get_received_fax_source(event_id: int) -> Path:
+    from app import fax
+    from app import solapi_fax
+
+    event = fax.get_fax_event(event_id)
+    if event is None or event.direction != fax.FaxDirection.incoming or not event.document_path:
+        raise HTTPException(status_code=404, detail="사용할 수 있는 수신 팩스 문서를 찾지 못했습니다.")
+    document_path = Path(event.document_path).resolve()
+    allowed_directory = solapi_fax.RECEIVED_FAX_DIRECTORY.resolve()
+    if document_path.parent != allowed_directory or not document_path.is_file():
+        raise HTTPException(status_code=404, detail="사용할 수 있는 수신 팩스 문서를 찾지 못했습니다.")
+    return document_path
 
 
 def create_letter_archive_table(connection: sqlite3.Connection) -> None:
@@ -207,6 +241,29 @@ async def generate_and_archive_inkback_reply(request: InkbackLetterInput) -> Ink
         raise HTTPException(status_code=422, detail="편지 내용을 입력해 주세요.")
     try:
         result = await run_in_threadpool(generate_inkback_reply, request)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+    generated_at = datetime.now(timezone.utc)
+    letter_id = save_generated_reply(result["content"], generated_at)
+    return InkbackLetterResponse(
+        id=letter_id,
+        content=result["content"],
+        generated_at=generated_at,
+        run_id=result["run_id"],
+        image_file=result["image_file"],
+    )
+
+
+@router.post(
+    "/inkback/from-fax",
+    response_model=InkbackLetterResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def generate_and_archive_inkback_fax_reply(request: InkbackFaxInput) -> InkbackLetterResponse:
+    document_path = get_received_fax_source(request.event_id)
+    try:
+        result = await run_in_threadpool(generate_inkback_fax_reply, request, document_path)
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
 

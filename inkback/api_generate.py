@@ -2,6 +2,7 @@
 
 import json
 import sys
+from pathlib import Path
 
 import config
 import data_shapes
@@ -15,8 +16,11 @@ def main() -> int:
     family_id = str(payload.get("family_id") or config.DEFAULT_FAMILY_ID)
     child_age = int(payload.get("child_age") or config.DEFAULT_CHILD_AGE)
     content = str(payload.get("content") or "").strip()
-    if not content:
-        raise ValueError("편지 내용이 비어 있습니다.")
+    fax_path = Path(str(payload.get("fax_path") or "")) if payload.get("fax_path") else None
+    if not content and fax_path is None:
+        raise ValueError("편지 내용이나 수신 팩스 문서가 필요합니다.")
+    if fax_path is not None and not fax_path.is_file():
+        raise FileNotFoundError("수신 팩스 문서를 찾지 못했습니다.")
 
     family = materials_loader.load_family(family_id)
     request = data_shapes.Request(
@@ -25,7 +29,10 @@ def main() -> int:
         source="fax",
         settings=data_shapes.Settings(fake=not config.has_api_key()),
     )
-    run_dir = run_folder.create(request, family, letter_text=content)
+    if fax_path is not None:
+        run_dir = run_folder.create(request, family, fax=(fax_path.name, fax_path.read_bytes()))
+    else:
+        run_dir = run_folder.create(request, family, letter_text=content)
     results = run_engine.run(run_dir)
     failed = next((result for _, result in results if result.status != "done"), None)
     if failed is not None:
