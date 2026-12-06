@@ -16,6 +16,7 @@ compose()는 편지의 순서(본문, 서명, P.S.)를 정한다. 대역, simula
 
 from pathlib import Path
 
+import fax_tiff
 import reply_jpg
 import run_folder
 
@@ -49,6 +50,7 @@ def stand_in(run_dir: Path) -> Path:
     text = compose(run_dir)
     path = run_folder.write(run_dir, "reply.md", text + "\n")
     reply_jpg.save(run_dir, text)
+    fax_tiff.save(run_dir, text)
     return path
 
 

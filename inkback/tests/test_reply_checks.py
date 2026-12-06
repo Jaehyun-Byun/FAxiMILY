@@ -75,11 +75,11 @@ def test_verify_warnings_show_up(new_run):
 
 
 def test_length_and_cards_follow_the_prompt(new_run):
-    """분량과 카드 수는 지시문(prompt.txt)에 적힌 대로 본다: v4는 700~1000자, 기억 카드 1~2장. 적혀 있지 않으면 400~600자, 2~3장."""
-    v4 = "9. 본문은 700~1000자로 쓰고, 문단은 줄바꿈으로 나눈다.\n7. 기억 카드는 1~2장만 꺼내고"
+    """분량과 카드 수는 지시문(prompt.txt)에 적힌 대로 본다: v4는 600~800자, 기억 카드 1~2장. 적혀 있지 않으면 400~600자, 2~3장."""
+    v4 = "9. 본문은 600~800자로 쓰고, 문단은 줄바꿈으로 나눈다.\n7. 기억 카드는 1~2장만 꺼내고"
     short = check(new_run, {**GOOD, "cited": ["m_017"]}, prompt=v4)
-    assert [result.label for result in short if not result.ok] == ["445자 (700~1000)"]  # 카드 1장은 통과
-    long = {**GOOD, "body": "민지야, " + "가" * 800, "cited": ["m_017"]}
+    assert [result.label for result in short if not result.ok] == ["445자 (600~800)"]  # 카드 1장은 통과
+    long = {**GOOD, "body": "민지야, " + "가" * 750, "cited": ["m_017"]}
     assert all(result.ok for result in check(new_run, long, prompt=v4))
     assert check(new_run, {**GOOD, "cited": []}, prompt="규칙이 없는 지시문")[-1].label == "카드 0장 (2~3)"
 

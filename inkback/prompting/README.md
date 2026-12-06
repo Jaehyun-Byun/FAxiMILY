@@ -17,7 +17,7 @@ inkback이 Claude에게 보내는 글(프롬프트)은 모두 이 폴더의 `.tx
 | `memory_prompting.txt` | reply_v3, v4 | [기억 카드]: 3단계가 찾은 기억 |
 | `letter_style_prompting.txt` | reply_v4 | [편지글로 쓰는 법]: 받은 반가움, 쓰는 자리, 장면으로 들려주기, 말하듯 쓰기, 끝인사 (새로 만듦) |
 | `empathy_v4_prompting.txt` | reply_v4 | [위로하는 법]: v3와 근거는 같고, 상담 말투 대신 친구 말투로 (새로 만듦) |
-| `rules_v4_prompting.txt` | reply_v4 | [규칙] [출력 형식]: v3 규칙에서 분량 900~1100자(1000자 내외), 카드 1~2장, 사소한 일상 묘사 허용, 사이를 짐작하거나 암시하지 않기 |
+| `rules_v4_prompting.txt` | reply_v4 | [규칙] [출력 형식]: 팩스 한 장 분량 600~800자, 카드 1~2장, 사소한 일상 묘사 허용, 사이를 짐작하거나 암시하지 않기 |
 | `letter_reading_prompting.txt` | 1단계 자녀 편지 읽기 | 손글씨 사진을 쓴 그대로 옮기는 규칙 |
 | `fact_check_prompting.txt` | 6단계 근거 검증 | 초안에서 근거 없는 사실, 앞날, 그때 없던 말, 모르는 사람을 찾아 고치는 규칙 |
 | `reply_v3.txt` | 비교용 | v2에 위로하는 법(`empathy_prompting.txt`)을 더한 지시서. 400~600자 |
@@ -41,7 +41,7 @@ reply_v4.txt
   ├─ [받은 편지]                  reply_v4.txt에 바로 적혀 있다 ("자녀"라는 말을 쓰지 않으려고 이름을 바꿨다)
   ├─ letter_style_prompting.txt   [편지글로 쓰는 법]    ← v4에서 더함
   ├─ empathy_v4_prompting.txt     [위로하는 법]         ← v3의 것을 친구 말투로
-  └─ rules_v4_prompting.txt       [규칙] [출력 형식]    ← 900~1100자, 카드 1~2장
+  └─ rules_v4_prompting.txt       [규칙] [출력 형식]    ← 600~800자, 카드 1~2장
         │
         ▼  4단계가 빈칸을 채운다
 out/runs/<실행>/prompt.txt        5단계가 Claude에게 보낸다
@@ -95,7 +95,7 @@ v3는 `persona_prompting.txt`(부모가 자기가 엄마인 줄 안다), 말투,
    ```powershell
    ..\.venv\Scripts\python.exe -m pytest tests -q
    ```
-6. 분량과 카드 수는 자동 점검(`reply_checks.py`)이 `prompt.txt`에서 "본문은 900~1100자로", "기억 카드는 1~2장만" 문장을 읽어 따라갑니다. 이 문장의 모양을 바꾸면 `reply_checks.py`의 `LENGTH_RULE`, `CARDS_RULE`도 고칩니다. 호칭과 P.S. 규칙을 바꿀 때도 `reply_checks.py`를 봅니다.
+6. 분량과 카드 수는 자동 점검(`reply_checks.py`)이 `prompt.txt`에서 "본문은 600~800자로", "기억 카드는 1~2장만" 문장을 읽어 따라갑니다. 이 문장의 모양을 바꾸면 `reply_checks.py`의 `LENGTH_RULE`, `CARDS_RULE`도 고칩니다. 호칭과 P.S. 규칙을 바꿀 때도 `reply_checks.py`를 봅니다.
 
 `reply_v1.txt`, `reply_v2.txt`는 예전 답장과 비교하려고 얼려 둔 한 장짜리 파일이라 고치지 않습니다. v3와 v4가 같이 쓰는 부품(페르소나, 말투, 그 무렵 세상, 기억 카드)을 고치면 두 지시서가 같이 바뀝니다.
 
@@ -116,7 +116,7 @@ v3로 쓴 예시 답장은 "친구 사이에 하는 자연스러운 말이 담�
 |---|---|---|
 | 상담하는 사람의 말투 ("그런 마음이 드는 게 당연해") | [위로하는 법] 1번이 "당연한 까닭을 한마디 덧붙인다"고 시켰다 | 알아들었다는 것은 자녀 편지의 말을 따옴표로 짚고 친구처럼 반응해서 보인다. 상담 말투는 예로 들어 막는다 (`empathy_v4_prompting.txt` 1) |
 | 공감, 내 이야기, 조언, 칭찬을 차례로 채운 목록 같은 글 | 위로하는 법이 번호 목록이고 "흐름은 1, 3, 4, 5, 6"이라고 순서를 줬다 | 번호 순서대로 채우지 말고 편지 곳곳에 흩어 쓰라고 한다 |
-| 기억이 한 줄 요약으로만 나온다 | 400~600자에 카드 2~3장을 넣으면 카드 하나에 두세 문장밖에 못 쓴다 | 카드는 1~2장, 그 가운데 하나는 장면으로 자세히 (`letter_style_prompting.txt` 3, `rules_v4_prompting.txt` 7). 분량 900~1100자 |
+| 기억이 한 줄 요약으로만 나온다 | 짧은 분량에 카드 2~3장을 넣으면 카드 하나에 두세 문장밖에 못 쓴다 | 카드는 1~2장, 그 가운데 하나는 장면으로 자세히 (`letter_style_prompting.txt` 3, `rules_v4_prompting.txt` 7). 분량 600~800자 |
 | 편지를 쓰는 사람이 보이지 않는다 | 지시문에 쓰는 자리를 보여 주라는 말이 없었다 (스냅샷에 `writing_scene`이 있는데도) | 쓰는 자리, 시각, 소리, 틀어 놓은 노래를 한 번 보여 준다 (`letter_style_prompting.txt` 2) |
 | 자세한 내용이 없다 | [규칙] 1 "적히지 않은 것은 만들지 않는다"가 방 안의 소리나 먹은 것까지 막았다 | 사소한 일상 묘사는 지어 써도 되고, 사람, 사건, 장소 이름, 날짜, 숫자는 여전히 위에 적힌 것만 (`letter_style_prompting.txt` 6). 6단계 근거 검증도 같은 선을 따른다 |
 | 그 시절 또래의 말이 없다 | 그 무렵 세상에는 물건과 뉴스만 있고, 또래가 쓰던 말은 없었다 | [그 무렵 또래 말]을 더하고, 말투에 어울리는 것만 한두 번 쓰게 한다 (`era_speech_prompting.txt`) |

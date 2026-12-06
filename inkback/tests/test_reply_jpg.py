@@ -3,6 +3,7 @@
 import pytest
 from PIL import Image
 
+import fax_tiff
 import reply_jpg
 import run_engine
 import run_folder
@@ -33,7 +34,9 @@ def test_step7_stand_in_saves_reply_jpg_alongside_reply_md(new_run):
     assert out.name == "reply.md"
     assert (run_dir / "reply.md").is_file()
     jpg_path = run_dir / reply_jpg.FILENAME
+    fax_path = run_dir / fax_tiff.FILENAME
     assert jpg_path.is_file()
+    assert fax_path.is_file()
 
     with Image.open(jpg_path) as img:
         assert img.format == "JPEG"
@@ -44,6 +47,12 @@ def test_step7_stand_in_saves_reply_jpg_alongside_reply_md(new_run):
         extrema = img.convert("L").getextrema()
         assert extrema[0] < 120
 
+    with Image.open(fax_path) as img:
+        assert img.format == "TIFF"
+        assert img.mode == "1"
+        assert img.size == (fax_tiff.PAGE_WIDTH, fax_tiff.PAGE_HEIGHT)
+        assert img.info["compression"] == "group4"
+
 
 def test_run_engine_creates_reply_jpg(new_run):
     """엔진을 끝까지 돌리면 기존 산출물과 함께 reply.jpg가 자동으로 저장된다."""
@@ -53,7 +62,19 @@ def test_run_engine_creates_reply_jpg(new_run):
     assert all(result.status == "done" for _, result in results)
     assert (run_dir / "reply.md").is_file()
     assert (run_dir / reply_jpg.FILENAME).is_file()
+    assert (run_dir / fax_tiff.FILENAME).is_file()
     assert not (run_dir / "letter.png").exists()
+
+
+def test_fax_tiff_is_one_white_page_without_decorations(new_run):
+    run_dir = ready_run(new_run, child_age=25)
+    text = step7_render_handwriting.compose(run_dir)
+    image = fax_tiff.render(text)
+
+    assert image.mode == "1"
+    assert image.size == (1728, 2292)
+    assert image.getpixel((20, 20)) == 255
+    assert image.getbbox() == (0, 0, 1728, 2292)
 
 
 def test_long_letter_expands_height():

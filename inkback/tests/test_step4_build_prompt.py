@@ -186,7 +186,7 @@ def test_v3_is_v2_with_empathy(runs_dir, family_id, child_age, letter, cards, wh
     assert "#}" not in v3 and "Rogers" not in v3  # 근거 설명({# #})은 Claude에게 가지 않는다
 
 
-# ---------------- 지시서 v4: 자녀인 줄 모르는 부모, 그 무렵 또래 말, 편지글로 쓰는 법, 친구 말투의 위로, 1000자 내외 ----------------
+# ---------------- 지시서 v4: 자녀인 줄 모르는 부모, 그 무렵 또래 말, 편지글로 쓰는 법, 친구 말투의 위로, 팩스 한 장 ----------------
 
 JOB_LETTER = "엄마, 나 요즘 취업 때문에 너무 힘들어. 서류만 스무 번 넘게 떨어졌어. 엄마도 내 나이 때 이런 적 있었어?"
 # 지시문이 관계를 흘리는 말. "부모님"(부모 자신의 부모)이나 "알아들었다"와 겹치지 않게 골랐다
@@ -195,7 +195,7 @@ GIVEAWAYS = ("자녀", "네 딸", "네 아들", "외할", "네 아빠", "이 답
 
 def test_v4_letter_style_and_era_speech(runs_dir):
     """김미정 22살(1996년 11월 25일): 그 무렵 또래 말(방가방가, 머피의 법칙)이 들어가고, 1997년 말에야 신문에 오른 왕따, 정리해고는 없다.
-    받은 편지 뒤에 편지글로 쓰는 법, 친구 말투의 위로, 900~1100자 규칙이 차례로 온다."""
+    받은 편지 뒤에 편지글로 쓰는 법, 친구 말투의 위로, 600~800자 규칙이 차례로 온다."""
     text = demo_prompt("p02", 22, JOB_LETTER, ("m_017", "m_018"), settings=V4)
     speech = text[text.index("[그 무렵 또래 말] 1996년 11월 25일 무렵") : text.index("[기억 카드]")]
     assert '"방가방가": 반갑다는 인사' in speech and '"머피의 법칙"' in speech and '"8282": 삐삐 숫자로 빨리빨리' in speech
@@ -205,7 +205,7 @@ def test_v4_letter_style_and_era_speech(runs_dir):
     assert '[그날]의 "이 답장을 쓰는 곳"을 쓰고' in text  # 스냅샷에 쓰는 곳이 있다
     assert "이 답장을 쓰는 곳: 자취방에서" in text
     assert "서연처럼 22살을 사는 친구다" in text and "그런 마음이 드는 게 당연해" in text  # 상담 말투는 쓰지 말라는 예로만
-    assert "본문은 900~1100자로" in text and "기억 카드는 1~2장만" in text
+    assert "본문은 600~800자로" in text and "기억 카드는 1~2장만" in text
     assert "#}" not in text and "Green" not in text and "Rogers" not in text  # 설명 줄은 Claude에게 가지 않는다
 
 

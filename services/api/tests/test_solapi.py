@@ -36,6 +36,7 @@ def test_lists_generated_reply_images(monkeypatch, tmp_path) -> None:
     newer.mkdir()
     (older / "reply.jpg").write_bytes(b"old")
     (newer / "reply.jpg").write_bytes(b"newer")
+    (newer / "fax_out.tiff").write_bytes(b"fax")
     (runs_directory / "not-a-run.txt").write_text("ignore", encoding="utf-8")
     monkeypatch.setattr(solapi_fax, "INKBACK_RUNS_DIRECTORY", runs_directory)
 
@@ -43,7 +44,8 @@ def test_lists_generated_reply_images(monkeypatch, tmp_path) -> None:
 
     assert response.status_code == 200
     assert {item["run_id"] for item in response.json()} == {"older-run", "newer-run"}
-    assert {item["size"] for item in response.json()} == {3, 5}
+    assert {item["size"] for item in response.json()} == {3}
+    assert next(item for item in response.json() if item["run_id"] == "newer-run")["file_name"] == "fax_out.tiff"
 
 
 def test_sends_generated_reply_image_without_real_network(monkeypatch, tmp_path) -> None:
@@ -51,6 +53,7 @@ def test_sends_generated_reply_image_without_real_network(monkeypatch, tmp_path)
     run_directory = runs_directory / "run-1"
     run_directory.mkdir(parents=True)
     (run_directory / "reply.jpg").write_bytes(b"generated-jpg")
+    (run_directory / "fax_out.tiff").write_bytes(b"generated-tiff")
     monkeypatch.setattr(solapi_fax, "INKBACK_RUNS_DIRECTORY", runs_directory)
     monkeypatch.setattr(fax, "FAX_DATABASE_PATH", tmp_path / "fax.db")
     monkeypatch.setattr(
@@ -71,8 +74,8 @@ def test_sends_generated_reply_image_without_real_network(monkeypatch, tmp_path)
 
         def send_fax(self, recipient_number, document, file_name, *, request_id):
             assert recipient_number == "02-1234-5678"
-            assert document == b"generated-jpg"
-            assert file_name == "reply.jpg"
+            assert document == b"generated-tiff"
+            assert file_name == "fax_out.tiff"
             assert request_id
             return SolapiSendResult(
                 file_id="F" * 32,

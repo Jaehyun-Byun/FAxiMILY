@@ -43,7 +43,7 @@ VERIFY_EFFORT = os.getenv("INKBACK_VERIFY_EFFORT", "high")
 GENERATE_EFFORT = os.getenv("INKBACK_GENERATE_EFFORT", "high")
 
 # 답장 지시문 템플릿 (prompting/ 안의 reply_*.txt 파일 이름). 예전 버전과 비교할 때 바꾼다.
-# reply_v4: v3에 그 무렵 또래 말, 편지글로 쓰는 법을 더하고, 위로를 친구 말투로, 분량을 700~1000자로 (prompting/README.md)
+# reply_v4: v3에 그 무렵 또래 말, 편지글로 쓰는 법을 더하고, 위로를 친구 말투로, 팩스 한 장 분량인 600~800자로 (prompting/README.md)
 # reply_v3: v2를 부품(*_prompting.txt)으로 나눠 이어 붙이고, 위로하는 법(empathy_prompting.txt)을 더했다
 # reply_v2: 답장 시점(그날), 그날 아는 사람, 그 나이의 말버릇, 그 무렵 세상까지 넣는다 / reply_v1: 페르소나, 말투, 카드만
 PROMPT_TEMPLATE = os.getenv("INKBACK_PROMPT", "reply_v4.txt")

@@ -33,8 +33,11 @@ def main() -> int:
 
     reply = run_folder.read(run_dir, "reply.json")
     image_path = run_dir / "reply.jpg"
+    fax_path = run_dir / "fax_out.tiff"
     if not image_path.is_file():
         raise RuntimeError("답장 이미지를 만들지 못했습니다.")
+    if not fax_path.is_file():
+        raise RuntimeError("팩스 전용 문서를 만들지 못했습니다.")
     print(
         json.dumps(
             {"run_id": run_dir.name, "content": reply.body, "image_file": image_path.name},

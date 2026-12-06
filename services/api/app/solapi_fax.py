@@ -33,7 +33,7 @@ from app.solapi import (
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 RECEIVED_FAX_DIRECTORY = PROJECT_ROOT / "data" / "faxes" / "incoming"
 INKBACK_RUNS_DIRECTORY = PROJECT_ROOT / "inkback" / "out" / "runs"
-GENERATED_REPLY_FILE_NAME = "reply.jpg"
+GENERATED_REPLY_FILE_NAMES = ("fax_out.tiff", "reply.jpg")
 WEBHOOK_TOLERANCE_SECONDS = 300
 
 router = APIRouter(prefix="/fax", tags=["solapi-fax"])
@@ -80,8 +80,11 @@ def list_generated_fax_documents() -> list[GeneratedFaxDocumentResponse]:
     for run_directory in INKBACK_RUNS_DIRECTORY.iterdir():
         if not run_directory.is_dir():
             continue
-        document_path = run_directory / GENERATED_REPLY_FILE_NAME
-        if not document_path.is_file():
+        document_path = next(
+            (run_directory / name for name in GENERATED_REPLY_FILE_NAMES if (run_directory / name).is_file()),
+            None,
+        )
+        if document_path is None:
             continue
         stat = document_path.stat()
         documents.append(
@@ -99,11 +102,15 @@ def get_generated_fax_document(run_id: str) -> Path:
     if not run_id or Path(run_id).name != run_id or run_id in {".", ".."}:
         raise HTTPException(status_code=404, detail="생성된 답장 이미지를 찾지 못했습니다.")
 
-    document_path = (INKBACK_RUNS_DIRECTORY / run_id / GENERATED_REPLY_FILE_NAME).resolve()
     expected_parent = (INKBACK_RUNS_DIRECTORY / run_id).resolve()
-    if document_path.parent != expected_parent or not document_path.is_file():
+    runs_directory = INKBACK_RUNS_DIRECTORY.resolve()
+    if expected_parent.parent != runs_directory:
         raise HTTPException(status_code=404, detail="생성된 답장 이미지를 찾지 못했습니다.")
-    return document_path
+    for file_name in GENERATED_REPLY_FILE_NAMES:
+        document_path = (expected_parent / file_name).resolve()
+        if document_path.parent == expected_parent and document_path.is_file():
+            return document_path
+    raise HTTPException(status_code=404, detail="생성된 답장 이미지를 찾지 못했습니다.")
 
 
 def verify_solapi_webhook_signature(

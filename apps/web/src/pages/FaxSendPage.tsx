@@ -250,7 +250,7 @@ export function FaxSendPage() {
                   </option>
                 ))}
               </select>
-              <small>Inkback에서 생성한 reply.jpg를 그대로 발송합니다.</small>
+              <small>팩스 전용 흑백 TIFF가 있으면 우선 발송하고, 이전 결과는 JPG를 사용합니다.</small>
             </label>
           ) : (
             <label>
