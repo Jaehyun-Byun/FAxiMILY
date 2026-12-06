@@ -19,6 +19,7 @@ from app.family import router as family_router
 from app.fax import router as fax_router, status_router as fax_status_router
 from app.fax_auto_reply import (
     AutoReplySettings,
+    monitor_router as fax_monitor_router,
     router as fax_auto_reply_router,
     worker as auto_reply_worker,
 )
@@ -52,6 +53,7 @@ app.include_router(family_router)
 app.include_router(fax_router)
 app.include_router(fax_status_router)
 app.include_router(fax_auto_reply_router)
+app.include_router(fax_monitor_router)
 app.include_router(fax_macro_router)
 app.include_router(letter_router)
 app.include_router(memory_router)

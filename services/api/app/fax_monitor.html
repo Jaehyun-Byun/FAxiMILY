@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FAXAI 실팩스 자동 회신 전용 모니터</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #152033;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --blue: #38bdf8;
+      --purple: #a855f7;
+      --yellow: #f59e0b;
+      --red: #f87171;
+      --gray: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Pretendard", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      background: #0b1220;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .title-group h1 {
+      margin: 0;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .title-group p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      display: inline-block;
+      background: var(--gray);
+    }
+    .dot.on {
+      background: var(--green);
+      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.22);
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.92); }
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #334155; }
+    button.primary-green { background: #16a34a; }
+    button.danger { background: #dc2626; }
+    button.small { padding: 5px 10px; font-size: 12px; }
+    label.toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+    .status-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      padding: 14px 24px 0;
+    }
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .stat span { display: block; font-size: 11px; color: var(--muted); }
+    .stat strong { display: block; font-size: 15px; margin-top: 2px; }
+    .error-banner {
+      margin: 12px 24px 0;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(248, 113, 113, 0.14);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+      font-size: 13px;
+      display: none;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.95fr);
+      gap: 18px;
+      padding: 16px 24px 32px;
+    }
+    @media (max-width: 1024px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .section-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--muted);
+      margin: 0 0 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .cards { display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+    .card.is-processing {
+      border-color: rgba(56, 189, 248, 0.65);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.2);
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .card-title { font-size: 15px; font-weight: 700; }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .badge.sent { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .badge.processing { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
+    .badge.failed { background: rgba(248, 113, 113, 0.2); color: #fca5a5; }
+    .badge.skipped_existing { background: rgba(100, 116, 139, 0.25); color: #cbd5e1; }
+
+    /* 직관적인 7단계 수평 진행 바 */
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 6px;
+      margin: 12px 0;
+    }
+    @media (max-width: 720px) {
+      .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .stage-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 6px;
+      text-align: center;
+      position: relative;
+    }
+    .stage-box .icon {
+      display: block;
+      font-size: 15px;
+      font-weight: 800;
+      margin-bottom: 3px;
+      color: var(--gray);
+    }
+    .stage-box .name {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .stage-box .sub {
+      display: block;
+      font-size: 10.5px;
+      color: var(--gray);
+      margin-top: 2px;
+    }
+    .stage-box.done {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: rgba(34, 197, 94, 0.08);
+    }
+    .stage-box.done .icon { color: var(--green); }
+    .stage-box.done .name { color: #dcfce7; }
+    .stage-box.done .sub { color: #86efac; }
+
+    .stage-box.active {
+      border-color: var(--blue);
+      background: rgba(56, 189, 248, 0.14);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+    }
+    .stage-box.active .icon {
+      color: var(--blue);
+      animation: pulse 1.2s infinite;
+    }
+    .stage-box.active .name { color: #e0f2fe; }
+    .stage-box.active .sub { color: #7dd3fc; }
+
+    .stage-box.failed {
+      border-color: rgba(248, 113, 113, 0.65);
+      background: rgba(248, 113, 113, 0.12);
+    }
+    .stage-box.failed .icon { color: var(--red); }
+    .stage-box.failed .name { color: #fee2e2; }
+    .stage-box.failed .sub { color: #fca5a5; }
+
+    .now-line {
+      font-size: 13px;
+      font-weight: 600;
+      color: #bae6fd;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+    }
+    .now-line.done {
+      color: #bbf7d0;
+      background: rgba(34, 197, 94, 0.1);
+      border-color: rgba(34, 197, 94, 0.3);
+    }
+    .meta {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .actions a {
+      color: #93c5fd;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
+    .actions a:hover { background: rgba(56, 189, 248, 0.2); }
+    .err-box {
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.38);
+      color: #fecaca;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 8px 0;
+    }
+    details {
+      margin-top: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 13px;
+    }
+    details summary { cursor: pointer; color: #cbd5e1; font-weight: 600; font-size: 12.5px; }
+    pre.text-box {
+      margin: 8px 0 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: inherit;
+      font-size: 13px;
+      color: #f8fafc;
+    }
+    img.preview {
+      margin-top: 8px;
+      max-width: 100%;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .log-console {
+      background: #090e1a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 12px;
+      max-height: 78vh;
+      overflow-y: auto;
+    }
+    .log-row {
+      padding: 6px 4px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.45);
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+    }
+    .log-time { color: var(--gray); flex: 0 0 auto; }
+    .log-stage {
+      flex: 0 0 auto;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #1e293b;
+      color: #93c5fd;
+    }
+    .log-stage.error { background: rgba(248, 113, 113, 0.2); color: #fca5a5; }
+    .log-stage.send { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    .log-stage.archive { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+    .log-stage.inkback { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; }
+    .log-stage.receive, .log-stage.download { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
+    .log-stage.poll { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .log-msg { word-break: break-word; flex: 1; }
+    .empty {
+      background: var(--panel);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 28px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1><span id="liveDot" class="dot"></span> FAXAI 실팩스 자동 회신 전용 모니터</h1>
+      <p>팩스 들어감 → 워커 인식 → 글자 전사 → 기억·프롬프트 → 답장 생성 → 보관함 저장 → 팩스 발송</p>
+    </div>
+    <div class="controls">
+      <button id="prepareNewBtn" type="button" class="primary-green">새 팩스 다시 넣기</button>
+      <button id="pollBtn" type="button">지금 조회</button>
+      <button id="toggleWorkerBtn" type="button" class="secondary">워커 중지</button>
+      <label class="toggle"><input id="autoRefresh" type="checkbox" checked /> 3초 자동 갱신</label>
+      <label class="toggle"><input id="hideSkipped" type="checkbox" checked /> 기존 팩스 숨기기</label>
+    </div>
+  </header>
+
+  <section class="status-strip">
+    <div class="stat"><span>자동 워커</span><strong id="stRunning">-</strong></div>
+    <div class="stat"><span>회신 팩스번호</span><strong id="stRecipient">-</strong></div>
+    <div class="stat"><span>가족 / 자녀 나이</span><strong id="stFamily">-</strong></div>
+    <div class="stat"><span>폴링 주기</span><strong id="stInterval">-</strong></div>
+    <div class="stat"><span>마지막 조회</span><strong id="stLastPoll">-</strong></div>
+  </section>
+
+  <div id="errorBanner" class="error-banner"></div>
+
+  <main>
+    <section>
+      <div class="section-title">
+        <span>실시간 팩스 진행 상황</span>
+        <span id="itemCount">0건</span>
+      </div>
+      <div id="cards" class="cards"></div>
+    </section>
+
+    <section>
+      <div class="section-title">
+        <span>실시간 이벤트 로그</span>
+        <span id="logCount">0줄</span>
+      </div>
+      <div id="logConsole" class="log-console"></div>
+    </section>
+  </main>
+
+  <script>
+    const STATUS_LABELS = {
+      processing: "진행 중",
+      sent: "발송 완료",
+      failed: "실패",
+      skipped_existing: "기존 팩스 건너뜀",
+    };
+
+    const LOG_STAGE_LABELS = {
+      system: "시스템",
+      poll: "폴링",
+      receive: "팩스 들어감",
+      download: "문서 저장",
+      inkback: "전사·생성",
+      archive: "보관함 저장",
+      send: "팩스 발송",
+      error: "오류",
+    };
+
+    const $ = (id) => document.getElementById(id);
+    let latestWorkerRunning = false;
+
+    function fmtTime(iso) {
+      if (!iso) return "-";
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString("ko-KR", { hour12: false });
+    }
+
+    function fmtDateTime(iso) {
+      if (!iso) return "-";
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("ko-KR");
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    /**
+     * 7개 직관적 단계 계산:
+     * 0: 팩스 들어감
+     * 1: 워커 인식·저장
+     * 2: 글자 전사(OCR)     [Inkback 1단계]
+     * 3: 기억·프롬프트      [Inkback 2~4단계]
+     * 4: 답장 생성·검증     [Inkback 5~7단계]
+     * 5: 보관함 들어감
+     * 6: 팩스 발송됨
+     */
+    function computeStages(item) {
+      const stepsMap = {};
+      if (item.inkback && Array.isArray(item.inkback.steps)) {
+        for (const s of item.inkback.steps) {
+          stepsMap[Number(s.step)] = s;
+        }
+      }
+
+      const defs = [
+        { name: "팩스 들어감", state: "done", sub: item.incoming ? item.incoming.remote_number : "수신됨" },
+        { name: "워커 인식", state: "done", sub: "문서 저장됨" },
+        { name: "글자 전사", state: "pending", sub: "OCR" },
+        { name: "기억·프롬프트", state: "pending", sub: "2~4단계" },
+        { name: "답장 생성중", state: "pending", sub: "5~7단계" },
+        { name: "보관함 들어감", state: "pending", sub: "archive.db" },
+        { name: "팩스 발송됨", state: "pending", sub: item.recipient_number || "SOLAPI" },
+      ];
+
+      if (item.status === "skipped_existing") {
+        defs[1] = { name: "워커 인식", state: "done", sub: "이전 팩스 제외" };
+        return { stages: defs, nowText: "워커 시작 전부터 있던 팩스라 자동 회신을 건너뛰었습니다." };
+      }
+
+      if (item.status === "sent") {
+        defs[2] = { name: "글자 전사", state: "done", sub: stepsMap[1] ? `${stepsMap[1].seconds}s` : "완료" };
+        const memSec = ((stepsMap[2]?.seconds || 0) + (stepsMap[3]?.seconds || 0) + (stepsMap[4]?.seconds || 0)).toFixed(1);
+        defs[3] = { name: "기억·프롬프트", state: "done", sub: `${memSec}s` };
+        const genSec = ((stepsMap[5]?.seconds || 0) + (stepsMap[6]?.seconds || 0) + (stepsMap[7]?.seconds || 0)).toFixed(1);
+        defs[4] = { name: "답장 생성됨", state: "done", sub: `${genSec}s` };
+        defs[5] = { name: "보관함 들어감", state: "done", sub: "저장 완료" };
+        defs[6] = { name: "팩스 발송됨", state: "done", sub: item.outgoing?.status || "접수됨" };
+        return {
+          stages: defs,
+          nowText: `완료! 보관함에 저장했고 ${item.recipient_number || "팩스기"}로 발송 접수했습니다.`,
+          nowDone: true,
+        };
+      }
+
+      const curStep = Number(item.live?.current_step || 0);
+      const liveStage = item.live?.stage || "";
+
+      if (item.status === "processing") {
+        if (liveStage === "receive") {
+          defs[1].state = "active";
+          defs[1].sub = "문서 다운로드 중";
+          return { stages: defs, nowText: "지금 하는 일: 워커가 새 팩스를 인식하고 문서를 내려받는 중입니다..." };
+        }
+        if (liveStage === "sending") {
+          defs[2].state = "done"; defs[2].sub = "완료";
+          defs[3].state = "done"; defs[3].sub = "완료";
+          defs[4] = { name: "답장 생성됨", state: "done", sub: "TIFF 완성" };
+          defs[5] = { name: "보관함 들어감", state: "done", sub: "저장 완료" };
+          defs[6] = { name: "팩스 발송중", state: "active", sub: "SOLAPI 전송" };
+          return { stages: defs, nowText: "지금 하는 일: 보관함에 저장 완료! SOLAPI로 팩스를 보내는 중입니다..." };
+        }
+        // Inkback 실행 중
+        if (curStep <= 1) {
+          defs[2] = { name: "글자 전사중", state: "active", sub: "Claude OCR" };
+          return { stages: defs, nowText: "지금 하는 일: 1단계 — Claude가 손글씨 편지를 글자로 전사하는 중입니다..." };
+        }
+        if (curStep <= 4) {
+          defs[2] = { name: "글자 전사", state: "done", sub: stepsMap[1] ? `${stepsMap[1].seconds}s` : "완료" };
+          defs[3] = { name: "기억 검색중", state: "active", sub: `${curStep}단계 진행` };
+          return { stages: defs, nowText: `지금 하는 일: ${curStep}단계 — 부모 기억을 찾고 프롬프트를 조립하는 중입니다...` };
+        }
+        defs[2] = { name: "글자 전사", state: "done", sub: stepsMap[1] ? `${stepsMap[1].seconds}s` : "완료" };
+        defs[3] = { name: "기억·프롬프트", state: "done", sub: "완료" };
+        const labelMap = {
+          5: "5단계 — Claude가 부모 말투로 답장을 생성하는 중입니다...",
+          6: "6단계 — 근거·시대 검증을 진행하는 중입니다...",
+          7: "7단계 — 팩스 전용 흑백 TIFF를 만드는 중입니다...",
+        };
+        defs[4] = { name: "답장 생성중", state: "active", sub: `${curStep}단계 진행` };
+        return { stages: defs, nowText: `지금 하는 일: ${labelMap[curStep] || "답장을 생성하는 중입니다..."}` };
+      }
+
+      // failed 상태: 어느 단계에서 멈췄는지 정확히 표시
+      const err = item.error_message || "";
+      if (stepsMap[1]?.status === "error" || err.includes("편지 글을 찾지 못했다") || err.includes("사진으로 열지 못했다")) {
+        defs[2] = { name: "글자 전사", state: "failed", sub: "OCR 실패" };
+        return { stages: defs, nowText: "1단계(글자 전사)에서 실패했습니다. 아래 오류와 수신 PDF를 확인해 주세요." };
+      }
+      if (stepsMap[1]?.status === "done") {
+        defs[2] = { name: "글자 전사", state: "done", sub: `${stepsMap[1].seconds}s` };
+      }
+      if (stepsMap[2]?.status === "error" || stepsMap[3]?.status === "error" || stepsMap[4]?.status === "error") {
+        defs[3] = { name: "기억·프롬프트", state: "failed", sub: "오류" };
+        return { stages: defs, nowText: "기억 검색 / 프롬프트 단계에서 실패했습니다." };
+      }
+      if (stepsMap[4]?.status === "done") {
+        defs[3] = { name: "기억·프롬프트", state: "done", sub: "완료" };
+      }
+      if (stepsMap[5]?.status === "error" || stepsMap[6]?.status === "error" || stepsMap[7]?.status === "error") {
+        defs[4] = { name: "답장 생성", state: "failed", sub: "오류" };
+        return { stages: defs, nowText: "답장 생성 / 검증 / TIFF 변환 단계에서 실패했습니다." };
+      }
+      if (stepsMap[7]?.status === "done") {
+        defs[4] = { name: "답장 생성됨", state: "done", sub: "완료" };
+        defs[5] = { name: "보관함 들어감", state: "done", sub: "저장됨" };
+        defs[6] = { name: "팩스 발송", state: "failed", sub: "발송 오류" };
+        return { stages: defs, nowText: "답장은 생성되었으나 SOLAPI 발송 단계에서 실패했습니다." };
+      }
+      defs[2] = { name: "글자 전사", state: "failed", sub: "중단됨" };
+      return { stages: defs, nowText: "처리 중 오류가 발생했습니다. 아래 오류 내용을 확인해 주세요." };
+    }
+
+    async function fetchData() {
+      try {
+        const res = await fetch("/fax/auto-reply/monitor-data");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        render(data);
+      } catch (err) {
+        const banner = $("errorBanner");
+        banner.style.display = "block";
+        banner.textContent = `모니터링 데이터를 불러오지 못했습니다: ${err.message}`;
+      }
+    }
+
+    function render(data) {
+      const w = data.worker;
+      latestWorkerRunning = Boolean(w.running);
+
+      $("liveDot").className = w.running ? "dot on" : "dot";
+      $("stRunning").textContent = w.running
+        ? (w.baseline_ready ? "실행 중 (새 팩스 대기)" : "시작 중")
+        : "중지됨";
+      $("stRecipient").textContent = w.settings.recipient_override || "발신번호 그대로";
+      $("stFamily").textContent = `${w.settings.family_id} / ${w.settings.child_age}세`;
+      $("stInterval").textContent = `${w.settings.poll_seconds}초`;
+      $("stLastPoll").textContent = fmtTime(w.last_polled_at);
+
+      const toggleBtn = $("toggleWorkerBtn");
+      toggleBtn.textContent = w.running ? "워커 중지" : "워커 시작";
+      toggleBtn.className = w.running ? "danger" : "secondary";
+
+      const banner = $("errorBanner");
+      if (w.last_error) {
+        banner.style.display = "block";
+        banner.textContent = `최근 워커 오류: ${w.last_error}`;
+      } else {
+        banner.style.display = "none";
+      }
+
+      const hideSkipped = $("hideSkipped").checked;
+      const sessionStartMs = data.session_started_at ? Date.parse(data.session_started_at) : 0;
+      const items = hideSkipped
+        ? data.items.filter((item) => {
+            if (item.status === "skipped_existing") return false;
+            if (sessionStartMs && item.status !== "processing") {
+              const updatedMs = Date.parse(item.updated_at);
+              if (!Number.isNaN(updatedMs) && updatedMs < sessionStartMs) return false;
+            }
+            return true;
+          })
+        : data.items;
+      $("itemCount").textContent = `${items.length}건`;
+
+      const cardsRoot = $("cards");
+      cardsRoot.innerHTML = "";
+      if (items.length === 0) {
+        const waitMsg = sessionStartMs
+          ? "새 팩스 대기 준비 완료! 지금 팩스기에 A4 편지를 넣고 0303-0932-2146으로 보내면 전체 과정이 실시간으로 표시됩니다."
+          : "아직 처리된 새 팩스가 없습니다. 팩스기에 A4 편지를 넣고 0303-0932-2146으로 보내면 전체 과정이 실시간으로 표시됩니다.";
+        cardsRoot.appendChild(el("div", "empty", waitMsg));
+      } else {
+        for (const item of items) {
+          cardsRoot.appendChild(renderCard(item));
+        }
+      }
+
+      const logsRoot = $("logConsole");
+      logsRoot.innerHTML = "";
+      $("logCount").textContent = `${data.logs.length}줄`;
+      if (data.logs.length === 0) {
+        logsRoot.appendChild(el("div", "empty", "아직 기록된 이벤트 로그가 없습니다."));
+      } else {
+        for (const entry of data.logs) {
+          const row = el("div", "log-row");
+          row.appendChild(el("span", "log-time", fmtTime(entry.at)));
+          row.appendChild(
+            el("span", `log-stage ${entry.stage}`, LOG_STAGE_LABELS[entry.stage] || entry.stage)
+          );
+          const msgText = entry.file_id
+            ? `[${entry.file_id.slice(-8)}] ${entry.message}`
+            : entry.message;
+          row.appendChild(el("span", "log-msg", msgText));
+          logsRoot.appendChild(row);
+        }
+      }
+    }
+
+    function renderCard(item) {
+      const card = el("article", item.status === "processing" ? "card is-processing" : "card");
+
+      const head = el("div", "card-head");
+      const titleText = item.incoming
+        ? `팩스 #${item.incoming.id} (${item.incoming.remote_number} → ${item.recipient_number || "회신 대기"})`
+        : `팩스 ${item.provider_file_id.slice(-10)}`;
+      head.appendChild(el("span", "card-title", titleText));
+      head.appendChild(el("span", `badge ${item.status}`, STATUS_LABELS[item.status] || item.status));
+      card.appendChild(head);
+
+      const { stages, nowText, nowDone } = computeStages(item);
+      const pipeline = el("div", "pipeline");
+      for (const st of stages) {
+        const box = el("div", `stage-box ${st.state}`);
+        const sym = st.state === "done" ? "✓" : st.state === "active" ? "●" : st.state === "failed" ? "✕" : "○";
+        box.appendChild(el("span", "icon", sym));
+        box.appendChild(el("span", "name", st.name));
+        box.appendChild(el("span", "sub", st.sub));
+        pipeline.appendChild(box);
+      }
+      card.appendChild(pipeline);
+
+      if (nowText && item.status !== "failed") {
+        card.appendChild(el("div", nowDone ? "now-line done" : "now-line", nowText));
+      }
+
+      if (item.error_message) {
+        card.appendChild(el("div", "err-box", `실패 원인: ${item.error_message}`));
+      }
+
+      const meta = el("div", "meta");
+      meta.appendChild(el("span", "", `파일 ID: ${item.provider_file_id}`));
+      if (item.run_id) meta.appendChild(el("span", "", `실행: ${item.run_id}`));
+      meta.appendChild(el("span", "", `갱신: ${fmtDateTime(item.updated_at)}`));
+      if (item.outgoing) {
+        meta.appendChild(el("span", "", `SOLAPI ID: ${item.outgoing.provider_message_id || "-"}`));
+      }
+      card.appendChild(meta);
+
+      const actions = el("div", "actions");
+      if (item.incoming && item.incoming.document_url) {
+        const pdfLink = el("a", "", "수신 팩스 PDF 보기");
+        pdfLink.href = item.incoming.document_url;
+        pdfLink.target = "_blank";
+        pdfLink.rel = "noreferrer";
+        actions.appendChild(pdfLink);
+      }
+      if (item.status === "failed" || item.status === "skipped_existing") {
+        const retryBtn = el("button", "secondary small", "다시 처리(재시도)");
+        retryBtn.type = "button";
+        retryBtn.onclick = () => retryItem(item.provider_file_id, retryBtn);
+        actions.appendChild(retryBtn);
+      }
+      if (actions.childNodes.length > 0) {
+        card.appendChild(actions);
+      }
+
+      if (item.inkback) {
+        if (item.inkback.ocr_text) {
+          const d = el("details");
+          d.open = item.status === "processing";
+          d.appendChild(el("summary", "", "전사된 손글씨 내용 보기 (1단계 OCR)"));
+          d.appendChild(el("pre", "text-box", item.inkback.ocr_text));
+          card.appendChild(d);
+        }
+        if (item.inkback.reply_text) {
+          const d = el("details");
+          d.appendChild(el("summary", "", "생성된 답장 본문 보기"));
+          d.appendChild(el("pre", "text-box", item.inkback.reply_text));
+          card.appendChild(d);
+        }
+        if (item.inkback.has_preview_jpg) {
+          const d = el("details");
+          d.appendChild(el("summary", "", "답장 이미지(reply.jpg) 미리보기"));
+          const img = el("img", "preview");
+          img.src = `/fax/auto-reply/runs/${encodeURIComponent(item.inkback.run_id)}/preview.jpg`;
+          img.alt = "생성된 답장 미리보기";
+          d.appendChild(img);
+          card.appendChild(d);
+        }
+      }
+
+      return card;
+    }
+
+    async function retryItem(fileId, btn) {
+      btn.disabled = true;
+      btn.textContent = "재시도 중...";
+      try {
+        const res = await fetch(`/fax/auto-reply/retry/${encodeURIComponent(fileId)}`, { method: "POST" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        // 비동기로 폴링 트리거 후 즉시 화면 갱신해 '진행 중' 상태를 바로 표시
+        void fetch("/fax/auto-reply/poll-once", { method: "POST" }).finally(() => void fetchData());
+        setTimeout(() => void fetchData(), 500);
+      } catch (err) {
+        alert(`재시도 실패: ${err.message}`);
+        btn.disabled = false;
+        btn.textContent = "다시 처리(재시도)";
+      }
+    }
+
+    $("prepareNewBtn").onclick = async () => {
+      const btn = $("prepareNewBtn");
+      btn.disabled = true;
+      btn.textContent = "새 팩스 준비 중...";
+      try {
+        const res = await fetch("/fax/auto-reply/prepare-new", { method: "POST" });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.detail || `HTTP ${res.status}`);
+        }
+        $("hideSkipped").checked = true;
+        await fetchData();
+      } catch (err) {
+        alert(`새 팩스 준비 실패: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "새 팩스 다시 넣기";
+      }
+    };
+
+    $("pollBtn").onclick = async () => {
+      const btn = $("pollBtn");
+      btn.disabled = true;
+      btn.textContent = "조회 중...";
+      try {
+        await fetch("/fax/auto-reply/poll-once", { method: "POST" });
+        await fetchData();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "지금 조회";
+      }
+    };
+
+    $("toggleWorkerBtn").onclick = async () => {
+      const endpoint = latestWorkerRunning ? "/fax/auto-reply/stop" : "/fax/auto-reply/start";
+      await fetch(endpoint, { method: "POST" });
+      await fetchData();
+    };
+
+    $("hideSkipped").onchange = () => void fetchData();
+
+    void fetchData();
+    setInterval(() => {
+      if ($("autoRefresh").checked) void fetchData();
+    }, 3000);
+  </script>
+</body>
+</html>

@@ -82,41 +82,85 @@ def run(run_dir: Path) -> Path:
 
 
 def read_photo(path: Path) -> Reading:
-    """사진 편지를 Claude에게 보여 주고, 쓴 그대로 옮긴 글과 읽기 어려웠던 곳을 받는다."""
+    """사진 편지를 Claude에게 보여 주고, 쓴 그대로 옮긴 글과 읽기 어려웠던 곳을 받는다.
+
+    글씨가 있는 이미지/팩스에서 첫 시도가 빈 글자이면 180도 거꾸로 스캔된 경우를 대비해 한 번 더 읽는다.
+    """
+    system_rules = materials_loader.prompt_text(READ_RULES_FILE)
     reading = claude_api.parse(
         model=config.GENERATE_MODEL,
-        system=materials_loader.prompt_text(READ_RULES_FILE),
+        system=system_rules,
         user=[*photo_blocks(path), {"type": "text", "text": ASK}],
         output_format=Reading,
         example={"text": EXAMPLE["text"], "unclear": EXAMPLE["unclear"]},
         effort=READ_EFFORT,
     )
     text = reading.text.strip()
+    if not text and path.suffix.lower() != ".pdf" and _has_visible_content(path):
+        reading = claude_api.parse(
+            model=config.GENERATE_MODEL,
+            system=system_rules,
+            user=[*photo_blocks(path, rotate=180), {"type": "text", "text": ASK}],
+            output_format=Reading,
+            example={"text": EXAMPLE["text"], "unclear": EXAMPLE["unclear"]},
+            effort=READ_EFFORT,
+        )
+        text = reading.text.strip()
     if not text:
         raise ValueError(f"{path.name}에서 편지 글을 찾지 못했다 (빈 종이, 너무 흐린 사진, 편지가 아닌 사진)")
     return Reading(text=text, unclear=reading.unclear)
 
 
-def photo_blocks(path: Path) -> list[dict]:
+def photo_blocks(path: Path, *, rotate: int = 0) -> list[dict]:
     """편지 파일을 Claude에게 보낼 내용 묶음으로 바꾼다. PDF는 그대로, 사진은 장마다 바로 세우고 줄여서."""
     if path.suffix.lower() == ".pdf":
         return [_block("document", "application/pdf", path.read_bytes())]
     try:
         with Image.open(path) as image:
+            default_dpi = image.info.get("dpi")
             # 여러 장짜리 TIFF 팩스는 장마다 사진 하나
-            return [_block("image", "image/jpeg", _jpeg(page)) for page in ImageSequence.Iterator(image)]
+            return [
+                _block("image", "image/jpeg", _jpeg(page, default_dpi=default_dpi, rotate=rotate))
+                for page in ImageSequence.Iterator(image)
+            ]
     except UnidentifiedImageError:
         raise ValueError(f"{path.name}을(를) 사진으로 열지 못했다 (파일이 깨졌거나 사진이 아니다)") from None
 
 
-def _jpeg(page: Image.Image) -> bytes:
-    """바로 세우고, 투명한 곳은 흰 종이로 채우고, 최대 크기 안으로 줄여 JPEG로 바꾼다."""
+def _has_visible_content(path: Path) -> bool:
+    """완전 단색 빈 종이가 아니라 글씨나 그림 등 명암 변화가 있는 이미지인지 확인한다."""
+    try:
+        with Image.open(path) as image:
+            for page in ImageSequence.Iterator(image):
+                lo, hi = page.convert("L").getextrema()
+                if hi - lo > 10:
+                    return True
+    except (OSError, UnidentifiedImageError):
+        return False
+    return False
+
+
+def _jpeg(page: Image.Image, *, default_dpi=None, rotate: int = 0) -> bytes:
+    """바로 세우고, 비대칭 팩스 DPI(204x98)를 정배율로 펴고, 투명한 곳은 흰 종이로 채워 JPEG로 바꾼다."""
+    raw_dpi = page.info.get("dpi") or default_dpi
     page = ImageOps.exif_transpose(page)
     if page.mode in ("1", "L"):
         page = page.convert("L")  # 흑백 팩스는 흑백 그대로
     else:
         rgba = page.convert("RGBA")
         page = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba).convert("RGB")
+    if raw_dpi:
+        try:
+            dpi_x, dpi_y = float(raw_dpi[0] or 0), float(raw_dpi[1] or 0)
+            if dpi_x > 0 and dpi_y > 0 and abs(dpi_x - dpi_y) / max(dpi_x, dpi_y) > 0.15:
+                if dpi_x > dpi_y:
+                    page = page.resize((page.width, max(1, round(page.height * (dpi_x / dpi_y)))), Image.Resampling.LANCZOS)
+                else:
+                    page = page.resize((max(1, round(page.width * (dpi_y / dpi_x))), page.height), Image.Resampling.LANCZOS)
+        except (TypeError, ValueError, IndexError):
+            pass
+    if rotate:
+        page = page.rotate(rotate, expand=True)
     scale = min(1.0, MAX_EDGE / max(page.size), (MAX_PIXELS / (page.width * page.height)) ** 0.5)
     if scale < 1:
         page = page.resize((int(page.width * scale), int(page.height * scale)), Image.Resampling.LANCZOS)

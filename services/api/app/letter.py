@@ -71,9 +71,11 @@ def generate_inkback_reply(request: InkbackLetterInput) -> dict[str, str]:
 
 
 def generate_inkback_fax_reply(request: InkbackFaxInput, document_path: Path) -> dict[str, str]:
+    tif_backup = document_path.with_suffix(".tif")
+    source_path = tif_backup if tif_backup.is_file() else document_path
     return run_inkback(
         {
-            "fax_path": str(document_path),
+            "fax_path": str(source_path),
             "family_id": request.family_id,
             "child_age": request.child_age,
         }

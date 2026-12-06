@@ -160,15 +160,38 @@ def is_tiff_document(content: bytes) -> bool:
     return content.startswith((b"II*\x00", b"MM\x00*"))
 
 
+def _normalize_tiff_aspect(frame: Image.Image, default_dpi: tuple[float, float]) -> tuple[Image.Image, float]:
+    """표준 팩스(204x98 dpi)처럼 가로·세로 DPI가 다른 TIFF를 정배율 A4로 편다."""
+    raw_dpi = frame.info.get("dpi") or default_dpi
+    try:
+        dpi_x, dpi_y = float(raw_dpi[0] or 200), float(raw_dpi[1] or 200)
+    except (TypeError, ValueError, IndexError):
+        dpi_x, dpi_y = 200.0, 200.0
+    rgb = frame.copy().convert("RGB")
+    if dpi_x > 0 and dpi_y > 0 and abs(dpi_x - dpi_y) / max(dpi_x, dpi_y) > 0.15:
+        if dpi_x > dpi_y:
+            new_height = max(1, round(rgb.height * (dpi_x / dpi_y)))
+            rgb = rgb.resize((rgb.width, new_height), Image.Resampling.LANCZOS)
+        else:
+            new_width = max(1, round(rgb.width * (dpi_y / dpi_x)))
+            rgb = rgb.resize((new_width, rgb.height), Image.Resampling.LANCZOS)
+    return rgb, max(dpi_x, dpi_y, 72.0)
+
+
 def convert_tiff_to_pdf(content: bytes) -> bytes:
     if not is_tiff_document(content):
         raise ValueError("TIFF 문서가 아닙니다.")
 
     with Image.open(io.BytesIO(content)) as source:
-        frames = [frame.copy().convert("RGB") for frame in ImageSequence.Iterator(source)]
+        default_dpi = source.info.get("dpi", (200, 200))
+        frames: list[Image.Image] = []
+        resolution = 200.0
+        for frame in ImageSequence.Iterator(source):
+            normalized, frame_res = _normalize_tiff_aspect(frame, default_dpi)
+            frames.append(normalized)
+            resolution = frame_res
         if not frames:
             raise ValueError("TIFF 문서에 페이지가 없습니다.")
-        resolution = source.info.get("dpi", (200, 200))[0] or 200
 
     output = io.BytesIO()
     first_page, *remaining_pages = frames

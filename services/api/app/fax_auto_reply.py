@@ -7,11 +7,14 @@ import os
 import threading
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -34,6 +37,8 @@ if not logger.handlers:
     logger.propagate = False
 
 router = APIRouter(prefix="/fax/auto-reply", tags=["fax-auto-reply"])
+monitor_router = APIRouter(tags=["fax-monitor"])
+MONITOR_HTML_PATH = Path(__file__).resolve().parent / "fax_monitor.html"
 
 
 @dataclass(frozen=True)
@@ -104,6 +109,14 @@ class AutoReplyPollSummary(BaseModel):
     failed: int
 
 
+class AutoReplyLogEntry(BaseModel):
+    at: datetime
+    level: str
+    stage: str
+    message: str
+    file_id: str | None = None
+
+
 def resolve_reply_recipient(
     sender_number: str,
     solapi_settings: SolapiSettings,
@@ -131,11 +144,74 @@ class FaxAutoReplyWorker:
     def __init__(self) -> None:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
-        self._state_lock = threading.Lock()
+        self._state_lock = threading.RLock()
         self._cycle_lock = threading.Lock()
         self._baseline_ready = False
         self._last_polled_at: datetime | None = None
         self._last_error: str = ""
+        self._session_started_at: datetime | None = None
+        self._logs: deque[AutoReplyLogEntry] = deque(maxlen=300)
+        self._live_jobs: dict[str, dict[str, object]] = {}
+
+    def _set_live_stage(
+        self,
+        file_id: str,
+        stage: str,
+        label: str,
+        *,
+        progress_file: Path | None = None,
+    ) -> None:
+        with self._state_lock:
+            current = self._live_jobs.get(file_id, {})
+            current["stage"] = stage
+            current["label"] = label
+            if progress_file is not None:
+                current["progress_file"] = str(progress_file)
+            self._live_jobs[file_id] = current
+
+    def _clear_live_stage(self, file_id: str) -> None:
+        with self._state_lock:
+            self._live_jobs.pop(file_id, None)
+
+    def get_live_progress(self, file_id: str) -> dict[str, object] | None:
+        with self._state_lock:
+            info = dict(self._live_jobs.get(file_id, {}))
+        if not info:
+            return None
+        progress_path = info.get("progress_file")
+        if isinstance(progress_path, str) and Path(progress_path).is_file():
+            try:
+                disk = json.loads(Path(progress_path).read_text(encoding="utf-8"))
+                info.update(disk)
+            except (OSError, ValueError):
+                pass
+        return info
+
+    def _emit(
+        self,
+        level: str,
+        stage: str,
+        message: str,
+        *,
+        file_id: str | None = None,
+    ) -> None:
+        entry = AutoReplyLogEntry(
+            at=datetime.now(timezone.utc),
+            level=level,
+            stage=stage,
+            message=message,
+            file_id=file_id,
+        )
+        with self._state_lock:
+            self._logs.append(entry)
+        log_fn = getattr(logger, level.lower(), logger.info)
+        log_fn("[auto-reply] %s", message)
+
+    def recent_logs(self, limit: int = 120) -> list[AutoReplyLogEntry]:
+        with self._state_lock:
+            items = list(self._logs)[-limit:]
+        items.reverse()
+        return items
 
     @property
     def running(self) -> bool:
@@ -153,8 +229,8 @@ class FaxAutoReplyWorker:
                 daemon=True,
             )
             self._thread.start()
-            logger.info("[auto-reply] 자동 폴링 워커 시작")
-            return True
+        self._emit("INFO", "system", "자동 폴링 워커 시작")
+        return True
 
     def stop(self, *, timeout: float = 3.0) -> None:
         with self._state_lock:
@@ -165,11 +241,27 @@ class FaxAutoReplyWorker:
         with self._state_lock:
             if self._thread is thread and not thread.is_alive():
                 self._thread = None
-        logger.info("[auto-reply] 자동 폴링 워커 중지")
+        self._emit("INFO", "system", "자동 폴링 워커 중지")
 
     def reset_baseline(self) -> None:
         with self._state_lock:
             self._baseline_ready = False
+
+    def prepare_new_session(self) -> AutoReplyPollSummary:
+        """기존 수신함을 기준선으로 정리하고 새 팩스 입력 대기 세션을 깔끔하게 시작한다."""
+        with self._state_lock:
+            self._baseline_ready = False
+            self._last_error = ""
+            self._logs.clear()
+            self._session_started_at = datetime.now(timezone.utc)
+        summary = self.poll_once(skip_existing_on_first_poll=True)
+        self.start()
+        self._emit(
+            "INFO",
+            "system",
+            "새 팩스 다시 넣기 준비 완료! 지금 팩스기에 A4 편지를 넣고 0303-0932-2146으로 보내세요.",
+        )
+        return summary
 
     def status(self) -> AutoReplyStatusResponse:
         settings = AutoReplySettings.from_environment()
@@ -202,7 +294,7 @@ class FaxAutoReplyWorker:
                 with self._state_lock:
                     self._last_error = message
                     self._last_polled_at = datetime.now(timezone.utc)
-                logger.warning("[auto-reply] 폴링 중 오류: %s", message)
+                self._emit("WARNING", "poll", f"폴링 중 오류: {message}")
             wait_seconds = AutoReplySettings.from_environment().poll_seconds
             self._stop_event.wait(wait_seconds)
 
@@ -238,12 +330,11 @@ class FaxAutoReplyWorker:
                     self._baseline_ready = True
                     self._last_error = ""
                     self._last_polled_at = datetime.now(timezone.utc)
-                logger.info(
-                    "[auto-reply] 기준선 설정 완료 (기존 수신함 %d건 건너뜀). 새 팩스 대기 중 (대상=%s, 가족=%s/%d세)",
-                    skipped,
-                    auto_settings.recipient_override or "발신번호",
-                    auto_settings.family_id,
-                    auto_settings.child_age,
+                self._emit(
+                    "INFO",
+                    "system",
+                    f"기준선 설정 완료 (기존 수신함 {skipped}건 건너뜀). 새 팩스 대기 중 "
+                    f"(대상={auto_settings.recipient_override or '발신번호'}, 가족={auto_settings.family_id}/{auto_settings.child_age}세)",
                 )
                 return AutoReplyPollSummary(
                     scanned=len(items),
@@ -310,36 +401,68 @@ class FaxAutoReplyWorker:
             return "ignored"
 
         sender_number = stored_event.remote_number if stored_event else ""
+        progress_file = (
+            solapi_fax.RECEIVED_FAX_DIRECTORY / f".progress_{uuid.uuid4().hex[:12]}.json"
+        )
         try:
+            self._set_live_stage(provider_file_id, "receive", "팩스 들어감 · 워커가 인식함")
+            self._emit(
+                "INFO",
+                "receive",
+                f"팩스 들어감 · 워커가 인식함 (발신={sender_number or '알 수 없음'})",
+                file_id=provider_file_id,
+            )
             if has_local_file and stored_event and stored_event.document_path:
                 doc_path = solapi_fax.ensure_received_fax_pdf(Path(stored_event.document_path))
             else:
                 assert document_url is not None
                 doc_path = solapi_fax.download_received_fax_sync(document_url, provider_file_id)
+            # 원본 TIFF가 있으면 Inkback 1단계에 넘겨 비대칭 DPI 보정과 180도 자동 회전 재시도를 활용한다
+            tif_backup = doc_path.with_suffix(".tif")
+            ocr_source_path = tif_backup if tif_backup.is_file() else doc_path
+            self._set_live_stage(
+                provider_file_id,
+                "inkback",
+                "글자를 전사하고 있습니다 (1단계 OCR)",
+                progress_file=progress_file,
+            )
+            self._emit(
+                "INFO",
+                "download",
+                f"수신 문서 저장 완료 ({ocr_source_path.name}) → 글자 전사(OCR) 시작",
+                file_id=provider_file_id,
+            )
 
             recipient = resolve_reply_recipient(sender_number, solapi_settings, auto_settings)
-            logger.info(
-                "[auto-reply] 새 팩스 감지 (file_id=%s, from=%s) -> Inkback 생성 시작 (family=%s, age=%d)",
-                provider_file_id,
-                sender_number or "알 수 없음",
-                auto_settings.family_id,
-                auto_settings.child_age,
+            self._emit(
+                "INFO",
+                "inkback",
+                f"Inkback 실행 중 (가족={auto_settings.family_id}/{auto_settings.child_age}세, 회신대상={recipient})",
+                file_id=provider_file_id,
             )
             generated = letter.run_inkback(
                 {
-                    "fax_path": str(doc_path),
+                    "fax_path": str(ocr_source_path),
                     "family_id": auto_settings.family_id,
                     "child_age": auto_settings.child_age,
                     "require_real_api": True,
+                    "progress_file": str(progress_file),
                 }
             )
             if generated.get("fake"):
                 raise RuntimeError("가짜 모드로 생성된 답장은 자동 팩스 발송을 중단합니다.")
 
             now = datetime.now(timezone.utc)
-            letter.save_generated_reply(generated["content"], now)
-
+            letter_id = letter.save_generated_reply(generated["content"], now)
             run_id = generated["run_id"]
+            self._set_live_stage(provider_file_id, "sending", f"보관함 #{letter_id} 저장 완료 · 팩스 발송 중")
+            self._emit(
+                "INFO",
+                "archive",
+                f"답장 생성 완료 · 보관함 #{letter_id}에 들어감 (run_id={run_id})",
+                file_id=provider_file_id,
+            )
+
             reply_file = solapi_fax.get_generated_fax_document(run_id)
             send_file_name = f"{run_id}_{reply_file.name}"
             with SolapiClient(solapi_settings) as client:
@@ -368,23 +491,36 @@ class FaxAutoReplyWorker:
                 outgoing_event_id=outgoing_event_id,
                 error_message=None,
             )
-            logger.info(
-                "[auto-reply] 자동 회신 발송 완료! file_id=%s run_id=%s -> %s (message_id=%s)",
-                provider_file_id,
-                run_id,
-                recipient,
-                send_result.message_id,
+            self._emit(
+                "INFO",
+                "send",
+                f"팩스 발송 접수 완료! {recipient}로 전송 중 (message_id={send_result.message_id})",
+                file_id=provider_file_id,
             )
             return "sent"
         except Exception as error:
+            failed_run_id: str | None = None
+            if progress_file.is_file():
+                try:
+                    failed_run_id = str(json.loads(progress_file.read_text(encoding="utf-8")).get("run_id") or "") or None
+                except (OSError, ValueError):
+                    failed_run_id = None
             message = str(error)[:500]
             fax.update_auto_reply(
                 provider_file_id,
                 status="failed",
+                run_id=failed_run_id,
                 error_message=message,
             )
-            logger.error("[auto-reply] 자동 회신 실패 (file_id=%s): %s", provider_file_id, message)
+            self._emit("ERROR", "error", f"자동 회신 실패: {message}", file_id=provider_file_id)
             return "failed"
+        finally:
+            self._clear_live_stage(provider_file_id)
+            try:
+                if progress_file.is_file():
+                    progress_file.unlink()
+            except OSError:
+                pass
 
 
 worker = FaxAutoReplyWorker()
@@ -415,6 +551,184 @@ async def trigger_auto_reply_poll_once() -> AutoReplyPollSummary:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except SolapiApiError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+def _inspect_inkback_run(run_id: str | None) -> dict[str, object] | None:
+    if not run_id or Path(run_id).name != run_id or run_id in {".", ".."}:
+        return None
+    run_dir = (solapi_fax.INKBACK_RUNS_DIRECTORY / run_id).resolve()
+    runs_root = solapi_fax.INKBACK_RUNS_DIRECTORY.resolve()
+    if run_dir.parent != runs_root or not run_dir.is_dir():
+        return None
+
+    steps: list[dict[str, object]] = []
+    run_json = run_dir / "run.json"
+    if run_json.is_file():
+        try:
+            data = json.loads(run_json.read_text(encoding="utf-8"))
+            raw_steps = data.get("steps", {})
+            for key in sorted(raw_steps, key=lambda k: int(k) if str(k).isdigit() else 99):
+                entry = raw_steps[key]
+                calls = entry.get("calls") or []
+                tokens = sum(
+                    int(c.get("input_tokens") or 0) + int(c.get("output_tokens") or 0)
+                    for c in calls
+                )
+                steps.append(
+                    {
+                        "step": key,
+                        "name": entry.get("name", ""),
+                        "status": entry.get("status", ""),
+                        "seconds": entry.get("seconds", 0),
+                        "stand_in": bool(entry.get("stand_in", False)),
+                        "message": entry.get("message", ""),
+                        "tokens": tokens,
+                    }
+                )
+        except (OSError, ValueError):
+            pass
+
+    ocr_text = ""
+    letter_json = run_dir / "letter.json"
+    if letter_json.is_file():
+        try:
+            ocr_text = str(json.loads(letter_json.read_text(encoding="utf-8")).get("text", ""))
+        except (OSError, ValueError):
+            pass
+
+    reply_text = ""
+    reply_json = run_dir / "reply.json"
+    if reply_json.is_file():
+        try:
+            reply_text = str(json.loads(reply_json.read_text(encoding="utf-8")).get("body", ""))
+        except (OSError, ValueError):
+            pass
+
+    return {
+        "run_id": run_id,
+        "steps": steps,
+        "ocr_text": ocr_text,
+        "reply_text": reply_text,
+        "has_preview_jpg": (run_dir / "reply.jpg").is_file(),
+        "has_fax_tiff": (run_dir / "fax_out.tiff").is_file(),
+    }
+
+
+def build_monitor_data() -> dict[str, object]:
+    status_info = worker.status()
+    records = fax.list_auto_replies(limit=40)
+    enriched_items: list[dict[str, object]] = []
+    for record in records:
+        incoming = (
+            fax.get_fax_event(record.incoming_event_id)
+            if record.incoming_event_id is not None
+            else fax.get_fax_event_by_provider_file_id(record.provider_file_id)
+        )
+        outgoing = (
+            fax.get_fax_event(record.outgoing_event_id)
+            if record.outgoing_event_id is not None
+            else None
+        )
+        live = worker.get_live_progress(record.provider_file_id)
+        effective_run_id = record.run_id or (
+            str(live["run_id"]) if live and isinstance(live.get("run_id"), str) else None
+        )
+        enriched_items.append(
+            {
+                "provider_file_id": record.provider_file_id,
+                "status": record.status,
+                "recipient_number": record.recipient_number,
+                "run_id": effective_run_id,
+                "error_message": record.error_message,
+                "updated_at": record.updated_at.isoformat(),
+                "live": live,
+                "incoming": (
+                    {
+                        "id": incoming.id,
+                        "remote_number": incoming.remote_number,
+                        "text": incoming.text,
+                        "created_at": incoming.created_at.isoformat(),
+                        "has_document": bool(incoming.document_path),
+                        "document_url": f"/fax/events/{incoming.id}/document"
+                        if incoming.document_path
+                        else None,
+                    }
+                    if incoming
+                    else None
+                ),
+                "outgoing": (
+                    {
+                        "id": outgoing.id,
+                        "remote_number": outgoing.remote_number,
+                        "status": outgoing.status,
+                        "text": outgoing.text,
+                        "provider_message_id": outgoing.provider_message_id,
+                        "created_at": outgoing.created_at.isoformat(),
+                    }
+                    if outgoing
+                    else None
+                ),
+                "inkback": _inspect_inkback_run(effective_run_id),
+            }
+        )
+
+    with worker._state_lock:
+        session_started_at = (
+            worker._session_started_at.isoformat() if worker._session_started_at else None
+        )
+    return {
+        "worker": status_info.model_dump(mode="json", exclude={"recent"}),
+        "session_started_at": session_started_at,
+        "logs": [entry.model_dump(mode="json") for entry in worker.recent_logs(150)],
+        "items": enriched_items,
+    }
+
+
+@router.get("/monitor-data")
+def get_monitor_data() -> dict[str, object]:
+    return build_monitor_data()
+
+
+@router.get("/runs/{run_id}/preview.jpg", response_class=FileResponse)
+def get_run_preview_image(run_id: str) -> FileResponse:
+    if not run_id or Path(run_id).name != run_id or run_id in {".", ".."}:
+        raise HTTPException(status_code=404, detail="미리보기 이미지를 찾지 못했습니다.")
+    run_dir = (solapi_fax.INKBACK_RUNS_DIRECTORY / run_id).resolve()
+    runs_root = solapi_fax.INKBACK_RUNS_DIRECTORY.resolve()
+    preview_path = (run_dir / "reply.jpg").resolve()
+    if run_dir.parent != runs_root or preview_path.parent != run_dir or not preview_path.is_file():
+        raise HTTPException(status_code=404, detail="미리보기 이미지를 찾지 못했습니다.")
+    return FileResponse(preview_path, media_type="image/jpeg")
+
+
+@router.post("/prepare-new", response_model=AutoReplyPollSummary)
+async def prepare_new_fax_session() -> AutoReplyPollSummary:
+    try:
+        return await run_in_threadpool(worker.prepare_new_session)
+    except SolapiConfigurationError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except SolapiApiError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+@router.post("/retry/{provider_file_id}")
+def retry_auto_reply(provider_file_id: str) -> dict[str, object]:
+    record = fax.get_auto_reply(provider_file_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="해당 자동 회신 기록을 찾지 못했습니다.")
+    if record.status == "processing":
+        raise HTTPException(status_code=409, detail="현재 처리 중인 팩스입니다.")
+    fax.delete_auto_reply(provider_file_id)
+    worker._emit("INFO", "system", "사용자 요청으로 재시도 대기열에 복귀", file_id=provider_file_id)
+    return {"reset": True, "provider_file_id": provider_file_id}
+
+
+@monitor_router.get("/fax-monitor", response_class=HTMLResponse)
+@router.get("/monitor", response_class=HTMLResponse)
+def serve_fax_monitor() -> HTMLResponse:
+    if not MONITOR_HTML_PATH.is_file():
+        raise HTTPException(status_code=404, detail="모니터링 화면 파일이 없습니다.")
+    return HTMLResponse(MONITOR_HTML_PATH.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

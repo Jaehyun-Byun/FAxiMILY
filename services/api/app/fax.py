@@ -448,6 +448,19 @@ def list_auto_replies(limit: int = 20) -> list[AutoReplyRecord]:
     return [_build_auto_reply_record(row) for row in rows]
 
 
+def delete_auto_reply(provider_file_id: str) -> bool:
+    """실패한 자동 회신 기록을 지워 다음 폴링에서 다시 시도할 수 있게 한다."""
+    if not FAX_DATABASE_PATH.exists():
+        return False
+    with sqlite3.connect(FAX_DATABASE_PATH) as connection:
+        create_fax_auto_reply_table(connection)
+        cursor = connection.execute(
+            "DELETE FROM fax_auto_reply WHERE provider_file_id = ?",
+            (provider_file_id,),
+        )
+        return cursor.rowcount > 0
+
+
 def mark_existing_incoming_as_skipped(updated_at: datetime | None = None) -> int:
     """이미 로컬 DB에 저장된 기존 수신 팩스들은 자동 회신 대상에서 제외한다."""
     if not FAX_DATABASE_PATH.exists():

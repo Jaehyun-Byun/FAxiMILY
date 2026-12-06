@@ -99,3 +99,33 @@ def test_unreadable_photos_say_why(runs_dir, fake_claude):
     assert blank.status == "error" and "편지 글을 찾지 못했다" in blank.message
     broken = run_folder.run_step(step1, photo_run("깨진.jpg", b"not a photo"))
     assert broken.status == "error" and "사진으로 열지 못했다" in broken.message
+
+
+def test_asymmetric_fax_dpi_is_normalized_to_true_aspect(runs_dir, fake_claude):
+    """표준 팩스(204x98 dpi)처럼 세로가 절반 납작한 TIFF는 정배율 세로로 펴서 보낸다."""
+    page = Image.new("1", (1728, 1100), 1)
+    buffer = io.BytesIO()
+    page.save(buffer, format="TIFF", dpi=(204, 98))
+    fake_claude.answer(READING)
+    step1.run(photo_run("표준팩스.tif", buffer.getvalue()))
+    (image,) = sent_images(fake_claude.requests[0])
+    assert image.height > image.width
+
+
+def test_upside_down_fax_retries_rotated_180(runs_dir, fake_claude):
+    """잉크가 있는 사진/팩스에서 1차 OCR이 비면 180도 회전해 한 번 더 읽는다."""
+    img = Image.new("L", (400, 600), 255)
+    img.putpixel((20, 20), 0)  # 위쪽 모서리에 잉크 표시
+    buffer = io.BytesIO()
+    img.save(buffer, format="TIFF", dpi=(200, 200))
+    fake_claude.answer(step1.Reading(text="", unclear=[]))
+    fake_claude.answer(READING)
+
+    run_dir = photo_run("거꾸로.tif", buffer.getvalue())
+    step1.run(run_dir)
+    assert run_folder.read(run_dir, "letter.json").text == READING.text
+    assert len(fake_claude.requests) == 2
+    first_img = sent_images(fake_claude.requests[0])[0]
+    second_img = sent_images(fake_claude.requests[1])[0]
+    assert first_img.getpixel((20, 20)) < 100
+    assert second_img.getpixel((379, 579)) < 100

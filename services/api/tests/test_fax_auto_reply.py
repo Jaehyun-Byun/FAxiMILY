@@ -208,3 +208,35 @@ def test_status_endpoint_returns_worker_state(monkeypatch, tmp_path) -> None:
     assert body["settings"]["recipient_override"] == "042-350-4594"
     assert body["settings"]["family_id"] == "p01"
     assert body["settings"]["child_age"] == 25
+
+
+def test_monitor_page_and_data_and_retry(monkeypatch, tmp_path) -> None:
+    runs_dir = _setup_isolated_env(monkeypatch, tmp_path)
+    run_dir = runs_dir / "20261206-221000_p01_v4"
+    run_dir.mkdir()
+    (run_dir / "reply.jpg").write_bytes(b"\xff\xd8\xff\xe0fake-jpeg")
+    (run_dir / "letter.json").write_text('{"text": "엄마 안녕"}', encoding="utf-8")
+    (run_dir / "reply.json").write_text('{"body": "민지야 안녕"}', encoding="utf-8")
+
+    fax.claim_auto_reply("F_MON_1", status="failed")
+    fax.update_auto_reply("F_MON_1", status="failed", run_id=run_dir.name, error_message="OCR 오류")
+
+    html_res = client.get("/fax-monitor")
+    assert html_res.status_code == 200
+    assert "FAXAI 실팩스 자동 회신 전용 모니터" in html_res.text
+
+    data_res = client.get("/fax/auto-reply/monitor-data")
+    assert data_res.status_code == 200
+    payload = data_res.json()
+    assert len(payload["items"]) == 1
+    assert payload["items"][0]["inkback"]["ocr_text"] == "엄마 안녕"
+    assert payload["items"][0]["inkback"]["reply_text"] == "민지야 안녕"
+    assert payload["items"][0]["inkback"]["has_preview_jpg"] is True
+
+    img_res = client.get(f"/fax/auto-reply/runs/{run_dir.name}/preview.jpg")
+    assert img_res.status_code == 200
+    assert img_res.headers["content-type"] == "image/jpeg"
+
+    retry_res = client.post("/fax/auto-reply/retry/F_MON_1")
+    assert retry_res.status_code == 200
+    assert fax.get_auto_reply("F_MON_1") is None
