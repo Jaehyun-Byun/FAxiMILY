@@ -32,6 +32,8 @@ from app.solapi import (
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 RECEIVED_FAX_DIRECTORY = PROJECT_ROOT / "data" / "faxes" / "incoming"
+INKBACK_RUNS_DIRECTORY = PROJECT_ROOT / "inkback" / "out" / "runs"
+GENERATED_REPLY_FILE_NAME = "reply.jpg"
 WEBHOOK_TOLERANCE_SECONDS = 300
 
 router = APIRouter(prefix="/fax", tags=["solapi-fax"])
@@ -51,6 +53,13 @@ class SolapiFaxSendResponse(BaseModel):
     provider_message_id: str
 
 
+class GeneratedFaxDocumentResponse(BaseModel):
+    run_id: str
+    file_name: str
+    size: int
+    generated_at: datetime
+
+
 class SolapiWebhookResponse(BaseModel):
     accepted: int
 
@@ -61,6 +70,40 @@ class SolapiInboxSyncResponse(BaseModel):
     existing: int
     skipped: int
     downloads_queued: int
+
+
+def list_generated_fax_documents() -> list[GeneratedFaxDocumentResponse]:
+    if not INKBACK_RUNS_DIRECTORY.is_dir():
+        return []
+
+    documents: list[GeneratedFaxDocumentResponse] = []
+    for run_directory in INKBACK_RUNS_DIRECTORY.iterdir():
+        if not run_directory.is_dir():
+            continue
+        document_path = run_directory / GENERATED_REPLY_FILE_NAME
+        if not document_path.is_file():
+            continue
+        stat = document_path.stat()
+        documents.append(
+            GeneratedFaxDocumentResponse(
+                run_id=run_directory.name,
+                file_name=document_path.name,
+                size=stat.st_size,
+                generated_at=datetime.fromtimestamp(stat.st_mtime, timezone.utc),
+            )
+        )
+    return sorted(documents, key=lambda item: item.generated_at, reverse=True)
+
+
+def get_generated_fax_document(run_id: str) -> Path:
+    if not run_id or Path(run_id).name != run_id or run_id in {".", ".."}:
+        raise HTTPException(status_code=404, detail="생성된 답장 이미지를 찾지 못했습니다.")
+
+    document_path = (INKBACK_RUNS_DIRECTORY / run_id / GENERATED_REPLY_FILE_NAME).resolve()
+    expected_parent = (INKBACK_RUNS_DIRECTORY / run_id).resolve()
+    if document_path.parent != expected_parent or not document_path.is_file():
+        raise HTTPException(status_code=404, detail="생성된 답장 이미지를 찾지 못했습니다.")
+    return document_path
 
 
 def verify_solapi_webhook_signature(
@@ -404,6 +447,14 @@ async def send_solapi_fax(
         raise HTTPException(status_code=422, detail=str(error)) from error
 
     document = await request.body()
+    return await send_fax_document(document, file_name, normalized_recipient)
+
+
+async def send_fax_document(
+    document: bytes,
+    file_name: str,
+    normalized_recipient: str,
+) -> SolapiFaxSendResponse:
     if not document:
         raise HTTPException(status_code=422, detail="발송할 문서가 비어 있습니다.")
     if len(document) > MAX_FAX_FILE_SIZE:
@@ -456,6 +507,33 @@ async def send_solapi_fax(
         provider_group_id=result.group_id,
         provider_message_id=result.message_id,
     )
+
+
+@router.get(
+    "/generated-documents",
+    response_model=list[GeneratedFaxDocumentResponse],
+)
+def get_generated_fax_documents() -> list[GeneratedFaxDocumentResponse]:
+    return list_generated_fax_documents()
+
+
+@router.post(
+    "/generated-documents/{run_id}/send",
+    response_model=SolapiFaxSendResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def send_generated_fax(
+    run_id: str,
+    recipient_number: str = Query(min_length=3, max_length=30),
+) -> SolapiFaxSendResponse:
+    try:
+        normalized_recipient = fax.validate_fax_number(recipient_number)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    document_path = get_generated_fax_document(run_id)
+    document = await run_in_threadpool(document_path.read_bytes)
+    return await send_fax_document(document, document_path.name, normalized_recipient)
 
 
 @router.post(

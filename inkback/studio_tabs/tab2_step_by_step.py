@@ -9,7 +9,6 @@
 화면은 실행 폴더를 보여 주고 고칠 뿐이다. 단계 실행은 run_engine.py와 run_folder.py에 맡긴다.
 """
 
-from datetime import date
 from pathlib import Path
 from typing import get_args
 
@@ -61,8 +60,11 @@ def new_run_form() -> None:
             if not family_ids:
                 st.info("Data_families(demo)/에 가족이 없다")
                 return
-            family = materials_loader.load_family(st.selectbox("가족", family_ids, format_func=materials_loader.family_label))
-            age = family.child_age_on(date.today()) or 25
+            default_family_index = family_ids.index(config.DEFAULT_FAMILY_ID) if config.DEFAULT_FAMILY_ID in family_ids else 0
+            family = materials_loader.load_family(
+                st.selectbox("가족", family_ids, index=default_family_index, format_func=materials_loader.family_label)
+            )
+            age = config.DEFAULT_CHILD_AGE
             if source == "직접 쓰기":
                 text = st.text_area("편지 내용", height=150)
             else:

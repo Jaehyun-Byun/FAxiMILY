@@ -43,6 +43,39 @@ def test_generate_and_archive_reply(monkeypatch, tmp_path) -> None:
     assert stored_letter == (expected_reply,)
 
 
+def test_generate_inkback_reply_and_archive(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(letter, "LETTER_DATABASE_PATH", tmp_path / "archive.db")
+    received: list[letter.InkbackLetterInput] = []
+
+    def fake_generate(request: letter.InkbackLetterInput) -> dict[str, str]:
+        received.append(request)
+        return {
+            "run_id": "run-p01-25",
+            "content": "Inkback이 만든 답장",
+            "image_file": "reply.jpg",
+        }
+
+    monkeypatch.setattr(letter, "generate_inkback_reply", fake_generate)
+
+    response = client.post(
+        "/letters/inkback",
+        json={"content": "엄마, 잘 지내?", "family_id": "p01", "child_age": 25},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["run_id"] == "run-p01-25"
+    assert response.json()["image_file"] == "reply.jpg"
+    assert response.json()["content"] == "Inkback이 만든 답장"
+    assert received[0].family_id == "p01"
+    assert received[0].child_age == 25
+
+
+def test_generate_inkback_reply_rejects_empty_content() -> None:
+    response = client.post("/letters/inkback", json={"content": "   "})
+
+    assert response.status_code == 422
+
+
 def test_list_archived_replies_newest_first(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(
         letter,

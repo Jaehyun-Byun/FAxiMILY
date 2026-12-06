@@ -1,9 +1,7 @@
 /* (2026-11-25) @Gomchiiii 편지 생성 버튼과 생성·보관 결과 영역 스타일을 정의하는 파일입니다. */
 
 .letter-generator {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
   gap: 24px;
 }
 
@@ -14,6 +12,29 @@
 .letter-generator p {
   margin: 0;
   color: #666;
+}
+
+.letter-generator textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #c9c9c3;
+  border-radius: 6px;
+  font: inherit;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.generation-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.generation-actions span {
+  color: #666;
+  font-size: 14px;
 }
 
 .letter-generation-page button {
@@ -61,4 +82,11 @@
 
 .generated-letter small {
   color: #777;
+}
+
+.generated-letter > a {
+  display: inline-block;
+  margin-left: 16px;
+  color: #17633a;
+  font-weight: 700;
 }

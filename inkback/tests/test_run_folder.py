@@ -5,8 +5,16 @@ from types import SimpleNamespace
 import pytest
 
 import run_folder
+import data_shapes
 from conftest import make_family, make_request
 from steps import step4_build_prompt, step2_decide_parent_age, step1_read_child_letter, step3_search_memories
+
+
+def test_request_defaults_to_p01_at_age_25() -> None:
+    request = data_shapes.Request()
+
+    assert request.family_id == "p01"
+    assert request.child_age == 25
 
 
 def test_create_puts_caller_files(new_run):

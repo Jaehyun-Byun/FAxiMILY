@@ -2,15 +2,21 @@
 
 import secrets
 import sqlite3
+import json
+import os
+import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 LETTER_DATABASE_PATH = PROJECT_ROOT / "data" / "archive.db"
+INKBACK_DIRECTORY = PROJECT_ROOT / "inkback"
 
 router = APIRouter(prefix="/letters", tags=["letters"])
 
@@ -32,6 +38,17 @@ class GeneratedLetterResponse(BaseModel):
     generated_at: datetime
 
 
+class InkbackLetterInput(BaseModel):
+    content: str
+    family_id: str = "p01"
+    child_age: int = 25
+
+
+class InkbackLetterResponse(GeneratedLetterResponse):
+    run_id: str
+    image_file: str
+
+
 class ArchivedLetterListItem(BaseModel):
     id: int
     content_preview: str
@@ -41,6 +58,30 @@ class ArchivedLetterListItem(BaseModel):
 # (2026-11-25) @Gomchiiii 외부 LLM API를 연동할 때 이 임의 문장 생성 함수의 구현만 변경합니다.
 def generate_random_reply() -> str:
     return secrets.choice(RANDOM_REPLIES)
+
+
+def generate_inkback_reply(request: InkbackLetterInput) -> dict[str, str]:
+    process = subprocess.run(
+        [sys.executable, "api_generate.py"],
+        cwd=INKBACK_DIRECTORY,
+        input=request.model_dump_json(),
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        timeout=300,
+        check=False,
+    )
+    if process.returncode != 0:
+        detail = process.stderr.strip().splitlines()[-1] if process.stderr.strip() else "Inkback 실행에 실패했습니다."
+        raise RuntimeError(detail)
+    try:
+        result = json.loads(process.stdout)
+    except json.JSONDecodeError as error:
+        raise RuntimeError("Inkback 결과를 읽지 못했습니다.") from error
+    if not all(isinstance(result.get(key), str) and result[key] for key in ("run_id", "content", "image_file")):
+        raise RuntimeError("Inkback 결과가 올바르지 않습니다.")
+    return result
 
 
 def create_letter_archive_table(connection: sqlite3.Connection) -> None:
@@ -153,4 +194,28 @@ def generate_and_archive_reply() -> GeneratedLetterResponse:
         id=letter_id,
         content=content,
         generated_at=generated_at,
+    )
+
+
+@router.post(
+    "/inkback",
+    response_model=InkbackLetterResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def generate_and_archive_inkback_reply(request: InkbackLetterInput) -> InkbackLetterResponse:
+    if not request.content.strip():
+        raise HTTPException(status_code=422, detail="편지 내용을 입력해 주세요.")
+    try:
+        result = await run_in_threadpool(generate_inkback_reply, request)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+    generated_at = datetime.now(timezone.utc)
+    letter_id = save_generated_reply(result["content"], generated_at)
+    return InkbackLetterResponse(
+        id=letter_id,
+        content=result["content"],
+        generated_at=generated_at,
+        run_id=result["run_id"],
+        image_file=result["image_file"],
     )

@@ -21,6 +21,7 @@ solapi.env
 *.sqlite
 *.sqlite3
 data/faxes/
+data/runtime/
 
 .DS_Store
 Thumbs.db

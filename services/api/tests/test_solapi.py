@@ -28,6 +28,81 @@ from app.solapi import (
 client = TestClient(app)
 
 
+def test_lists_generated_reply_images(monkeypatch, tmp_path) -> None:
+    runs_directory = tmp_path / "runs"
+    older = runs_directory / "older-run"
+    newer = runs_directory / "newer-run"
+    older.mkdir(parents=True)
+    newer.mkdir()
+    (older / "reply.jpg").write_bytes(b"old")
+    (newer / "reply.jpg").write_bytes(b"newer")
+    (runs_directory / "not-a-run.txt").write_text("ignore", encoding="utf-8")
+    monkeypatch.setattr(solapi_fax, "INKBACK_RUNS_DIRECTORY", runs_directory)
+
+    response = client.get("/fax/generated-documents")
+
+    assert response.status_code == 200
+    assert {item["run_id"] for item in response.json()} == {"older-run", "newer-run"}
+    assert {item["size"] for item in response.json()} == {3, 5}
+
+
+def test_sends_generated_reply_image_without_real_network(monkeypatch, tmp_path) -> None:
+    runs_directory = tmp_path / "runs"
+    run_directory = runs_directory / "run-1"
+    run_directory.mkdir(parents=True)
+    (run_directory / "reply.jpg").write_bytes(b"generated-jpg")
+    monkeypatch.setattr(solapi_fax, "INKBACK_RUNS_DIRECTORY", runs_directory)
+    monkeypatch.setattr(fax, "FAX_DATABASE_PATH", tmp_path / "fax.db")
+    monkeypatch.setattr(
+        solapi_fax.SolapiSettings,
+        "from_environment",
+        classmethod(lambda cls: SolapiSettings("key", "secret", "030309322146")),
+    )
+
+    class FakeSolapiClient:
+        def __init__(self, settings: SolapiSettings) -> None:
+            self.settings = settings
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback) -> None:
+            return None
+
+        def send_fax(self, recipient_number, document, file_name, *, request_id):
+            assert recipient_number == "02-1234-5678"
+            assert document == b"generated-jpg"
+            assert file_name == "reply.jpg"
+            assert request_id
+            return SolapiSendResult(
+                file_id="F" * 32,
+                group_id="G" * 32,
+                message_id="M" * 32,
+                status="SENDING",
+            )
+
+    monkeypatch.setattr(solapi_fax, "SolapiClient", FakeSolapiClient)
+
+    response = client.post(
+        "/fax/generated-documents/run-1/send",
+        params={"recipient_number": "02-1234-5678"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["event"]["status"] == "queued"
+
+
+def test_generated_reply_path_cannot_escape_runs_directory(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(solapi_fax, "INKBACK_RUNS_DIRECTORY", tmp_path / "runs")
+
+    response = client.post(
+        "/fax/generated-documents/%2E%2E/send",
+        params={"recipient_number": "02-1234-5678"},
+    )
+
+    assert response.status_code == 404
+
+
 def test_build_authorization_header() -> None:
     header = build_authorization_header(
         "test-key",

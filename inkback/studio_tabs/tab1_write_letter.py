@@ -8,7 +8,6 @@
 """
 
 import re
-from datetime import date
 
 import streamlit as st
 
@@ -86,11 +85,14 @@ if not family_ids:
 left, right = st.columns([2, 3], gap="large")
 with left:
     try:
-        family = materials_loader.load_family(st.selectbox("가족", family_ids, format_func=materials_loader.family_label))
+        default_family_index = family_ids.index(config.DEFAULT_FAMILY_ID) if config.DEFAULT_FAMILY_ID in family_ids else 0
+        family = materials_loader.load_family(
+            st.selectbox("가족", family_ids, index=default_family_index, format_func=materials_loader.family_label)
+        )
     except (OSError, ValueError) as error:
         st.error(str(error))
         st.stop()
-    age = int(st.number_input("자녀 나이", min_value=1, max_value=130, value=family.child_age_on(date.today()) or 25))
+    age = int(st.number_input("자녀 나이", min_value=1, max_value=130, value=config.DEFAULT_CHILD_AGE))
     persona = step2_decide_parent_age.decide(family, age)
     moment = f": {persona.moment}" if persona.moment else ""  # 답장 시점(스냅샷)의 한 줄, 예: 지훈이를 낳고 엿새째
     st.caption(f"→ {answer_moment.when(persona)}, {persona.parent_age}살의 {family.parent_name} ({persona.mode} 모드){moment}")

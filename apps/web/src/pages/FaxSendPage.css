@@ -85,13 +85,44 @@
   font-weight: 700;
 }
 
-.fax-send-form input {
+.fax-send-form input,
+.fax-send-form select {
   box-sizing: border-box;
   width: 100%;
   padding: 12px 13px;
   border: 1px solid #c9c9c3;
   border-radius: 6px;
   background: #fff;
+}
+
+.document-source {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.document-source legend {
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.document-source-options {
+  display: flex;
+  gap: 20px;
+}
+
+.document-source-options label {
+  display: flex;
+  grid-template-columns: none;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+}
+
+.document-source-options input {
+  width: auto;
 }
 
 .fax-send-form input[type="file"] {

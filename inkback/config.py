@@ -19,6 +19,10 @@ SAMPLE_LETTERS_DIR = ROOT / "Sample_input_letters"  # 시험 편지 (글 편지,
 ERA_DIR = ROOT / "Data_era"  # 시대 사건과 시대 말 (모든 가족이 같이 쓴다)
 OUT_DIR = ROOT / "out"  # 실행 결과 (Git에 올라가지 않는다)
 
+# 새 답장 실행에서 가족과 자녀 나이를 따로 고르지 않았을 때 쓰는 기본 가정.
+DEFAULT_FAMILY_ID = os.getenv("INKBACK_DEFAULT_FAMILY", "p01")
+DEFAULT_CHILD_AGE = int(os.getenv("INKBACK_DEFAULT_CHILD_AGE", "25"))
+
 # 기억 DB (3단계 기억 검색). .env의 INKBACK_MEMORY_DB에 주소가 있으면 DB에서 찾고, 없으면 대역이 돈다.
 # 주소는 memory_store.py가 쓸 때마다 읽는다 (테스트가 바꿔 끼울 수 있게). 자세한 것은 MEMORY_DB.md
 SCHEMA_FILE = ROOT / "memory_store_schema.sql"

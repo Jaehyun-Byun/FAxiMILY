@@ -11,9 +11,19 @@ faking()   이 안에서는 Claude 대신 단계가 건넨 예시 답을 돌려�
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-import anthropic
-
 import config
+
+
+class _AnthropicModule:
+    """가짜 모드에서는 SDK를 불러오지 않고, 실제 호출 직전에만 불러온다."""
+
+    def Anthropic(self):
+        import anthropic as sdk
+
+        return sdk.Anthropic()
+
+
+anthropic = _AnthropicModule()
 
 # 안전 분류기가 드물게 거절하면, 서버가 같은 요청을 대체 모델로 다시 돌린다
 FALLBACK_BETA = "server-side-fallback-2026-07-01"

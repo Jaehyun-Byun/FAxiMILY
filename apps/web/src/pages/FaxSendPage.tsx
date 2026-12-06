@@ -23,9 +23,18 @@ type FaxSendResult = {
   provider_message_id: string;
 };
 
-const API_BASE_URL = "http://127.0.0.1:8000";
+type GeneratedDocument = {
+  run_id: string;
+  file_name: string;
+  size: number;
+  generated_at: string;
+};
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
 const SOLAPI_STATUS_API_URL = `${API_BASE_URL}/fax/solapi/status`;
 const FAX_SEND_API_URL = `${API_BASE_URL}/fax/send`;
+const GENERATED_DOCUMENTS_API_URL = `${API_BASE_URL}/fax/generated-documents`;
 
 const configurationItems = [
   { key: "api_key_configured", label: "API Key" },
@@ -39,6 +48,9 @@ export function FaxSendPage() {
     useState<SolapiConfiguration | null>(null);
   const [recipientNumber, setRecipientNumber] = useState("");
   const [document, setDocument] = useState<File | null>(null);
+  const [generatedDocuments, setGeneratedDocuments] = useState<GeneratedDocument[]>([]);
+  const [selectedRunId, setSelectedRunId] = useState("");
+  const [documentSource, setDocumentSource] = useState<"generated" | "upload">("generated");
   const [isSending, setIsSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [sendResult, setSendResult] = useState<FaxSendResult | null>(null);
@@ -57,6 +69,22 @@ export function FaxSendPage() {
     }
 
     void loadConfiguration();
+
+    async function loadGeneratedDocuments() {
+      try {
+        const response = await fetch(GENERATED_DOCUMENTS_API_URL);
+        if (!response.ok) {
+          throw new Error();
+        }
+        const documents = (await response.json()) as GeneratedDocument[];
+        setGeneratedDocuments(documents);
+        setSelectedRunId(documents[0]?.run_id ?? "");
+      } catch {
+        setErrorMessage("생성된 답장 목록을 불러오지 못했습니다.");
+      }
+    }
+
+    void loadGeneratedDocuments();
   }, []);
 
   const isReady =
@@ -68,8 +96,12 @@ export function FaxSendPage() {
     setErrorMessage("");
     setSendResult(null);
 
-    if (!document) {
+    if (documentSource === "upload" && !document) {
       setErrorMessage("발송할 문서를 선택해 주세요.");
+      return;
+    }
+    if (documentSource === "generated" && !selectedRunId) {
+      setErrorMessage("먼저 생성된 답장 이미지를 선택해 주세요.");
       return;
     }
     if (!isReady) {
@@ -82,9 +114,13 @@ export function FaxSendPage() {
       );
       return;
     }
+    const selectedDocumentName =
+      documentSource === "generated"
+        ? generatedDocuments.find((item) => item.run_id === selectedRunId)?.run_id ?? "생성된 답장"
+        : document?.name ?? "문서";
     if (
       !window.confirm(
-        `${recipientNumber} 번호로 ${document.name} 문서를 실제 발송할까요? 발송 요금이 부과될 수 있습니다.`,
+        `${recipientNumber} 번호로 ${selectedDocumentName} 문서를 실제 발송할까요? 발송 요금이 부과될 수 있습니다.`,
       )
     ) {
       return;
@@ -92,17 +128,23 @@ export function FaxSendPage() {
 
     setIsSending(true);
     try {
-      const query = new URLSearchParams({
-        recipient_number: recipientNumber,
-        file_name: document.name,
-      });
-      const response = await fetch(`${FAX_SEND_API_URL}?${query.toString()}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": document.type || "application/octet-stream",
-        },
-        body: document,
-      });
+      const query = new URLSearchParams({ recipient_number: recipientNumber });
+      let response: Response;
+      if (documentSource === "generated") {
+        response = await fetch(
+          `${GENERATED_DOCUMENTS_API_URL}/${encodeURIComponent(selectedRunId)}/send?${query.toString()}`,
+          { method: "POST" },
+        );
+      } else {
+        query.set("file_name", document!.name);
+        response = await fetch(`${FAX_SEND_API_URL}?${query.toString()}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": document!.type || "application/octet-stream",
+          },
+          body: document,
+        });
+      }
       const payload = (await response.json()) as
         | FaxSendResult
         | { detail?: string };
@@ -173,16 +215,56 @@ export function FaxSendPage() {
           />
         </label>
 
-        <label>
-          <span>발송 문서</span>
-          <input
-            type="file"
-            required
-            accept=".pdf,.tif,.tiff,.jpg,.hwp,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
-            onChange={(event) => setDocument(event.target.files?.[0] ?? null)}
-          />
-          <small>PDF 등 SOLAPI 지원 형식, 최대 20MB</small>
-        </label>
+        <fieldset className="document-source">
+          <legend>발송 문서</legend>
+          <div className="document-source-options">
+            <label>
+              <input
+                type="radio"
+                checked={documentSource === "generated"}
+                onChange={() => setDocumentSource("generated")}
+              />
+              생성된 답장
+            </label>
+            <label>
+              <input
+                type="radio"
+                checked={documentSource === "upload"}
+                onChange={() => setDocumentSource("upload")}
+              />
+              직접 파일 선택
+            </label>
+          </div>
+          {documentSource === "generated" ? (
+            <label>
+              <span>답장 생성 결과</span>
+              <select
+                required
+                value={selectedRunId}
+                onChange={(event) => setSelectedRunId(event.target.value)}
+              >
+                <option value="">생성된 답장이 없습니다</option>
+                {generatedDocuments.map((item) => (
+                  <option value={item.run_id} key={item.run_id}>
+                    {item.run_id} · {new Date(item.generated_at).toLocaleString("ko-KR")}
+                  </option>
+                ))}
+              </select>
+              <small>Inkback에서 생성한 reply.jpg를 그대로 발송합니다.</small>
+            </label>
+          ) : (
+            <label>
+              <span>파일 선택</span>
+              <input
+                type="file"
+                required
+                accept=".pdf,.tif,.tiff,.jpg,.hwp,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
+                onChange={(event) => setDocument(event.target.files?.[0] ?? null)}
+              />
+              <small>PDF 등 SOLAPI 지원 형식, 최대 20MB</small>
+            </label>
+          )}
+        </fieldset>
 
         <button type="submit" disabled={!isReady || isSending}>
           {isSending ? "실제 발송 요청 중..." : "실제 팩스 발송"}

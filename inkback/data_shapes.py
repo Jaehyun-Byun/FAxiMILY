@@ -432,8 +432,8 @@ class Settings(Shape):
 class Request(Shape):
     """request.json (주문서): 어느 가족의 몇 살 자녀가, 언제, 어떤 설정으로 답장을 받나."""
 
-    family_id: str = Field(min_length=1)
-    child_age: int = Field(ge=1, le=130)
+    family_id: str = Field(default_factory=lambda: config.DEFAULT_FAMILY_ID, min_length=1)
+    child_age: int = Field(default_factory=lambda: config.DEFAULT_CHILD_AGE, ge=1, le=130)
     sent_on: date = Field(default_factory=date.today, description="자녀가 편지를 보낸 날")
     source: Literal["studio", "sim", "fax", "test"] = "studio"
     letter_id: str = ""  # 시험 편지에서 왔으면 "s01", 팩스면 "fax17" 같은 이름
