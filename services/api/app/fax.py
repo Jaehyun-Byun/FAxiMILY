@@ -67,6 +67,17 @@ class FaxEventResponse(BaseModel):
     document_path: str | None = None
 
 
+class AutoReplyRecord(BaseModel):
+    provider_file_id: str
+    incoming_event_id: int | None = None
+    status: str
+    recipient_number: str | None = None
+    run_id: str | None = None
+    outgoing_event_id: int | None = None
+    error_message: str | None = None
+    updated_at: datetime
+
+
 def validate_fax_number(value: str) -> str:
     normalized_value = value.strip()
     if not FAX_NUMBER_PATTERN.fullmatch(normalized_value):
@@ -305,6 +316,161 @@ def update_fax_event_document_path(provider_file_id: str, document_path: str) ->
             (document_path, provider_file_id),
         )
         return cursor.rowcount > 0
+
+
+def create_fax_auto_reply_table(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS fax_auto_reply (
+            provider_file_id TEXT PRIMARY KEY,
+            incoming_event_id INTEGER,
+            status TEXT NOT NULL,
+            recipient_number TEXT,
+            run_id TEXT,
+            outgoing_event_id INTEGER,
+            error_message TEXT,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+
+
+def _build_auto_reply_record(row: tuple) -> AutoReplyRecord:
+    return AutoReplyRecord(
+        provider_file_id=row[0],
+        incoming_event_id=row[1],
+        status=row[2],
+        recipient_number=row[3],
+        run_id=row[4],
+        outgoing_event_id=row[5],
+        error_message=row[6],
+        updated_at=datetime.fromisoformat(row[7]),
+    )
+
+
+def claim_auto_reply(
+    provider_file_id: str,
+    *,
+    status: str,
+    incoming_event_id: int | None = None,
+    recipient_number: str | None = None,
+    updated_at: datetime | None = None,
+) -> bool:
+    """같은 provider_file_id를 단 한 번만 선점해 중복 자동 회신을 원천 차단한다."""
+    FAX_DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    timestamp = (updated_at or datetime.now(timezone.utc)).isoformat()
+    with sqlite3.connect(FAX_DATABASE_PATH) as connection:
+        create_fax_auto_reply_table(connection)
+        cursor = connection.execute(
+            """
+            INSERT OR IGNORE INTO fax_auto_reply (
+                provider_file_id,
+                incoming_event_id,
+                status,
+                recipient_number,
+                updated_at
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (provider_file_id, incoming_event_id, status, recipient_number, timestamp),
+        )
+        return cursor.rowcount > 0
+
+
+def get_auto_reply(provider_file_id: str) -> AutoReplyRecord | None:
+    if not FAX_DATABASE_PATH.exists():
+        return None
+    with sqlite3.connect(FAX_DATABASE_PATH) as connection:
+        create_fax_auto_reply_table(connection)
+        row = connection.execute(
+            """
+            SELECT provider_file_id, incoming_event_id, status, recipient_number,
+                   run_id, outgoing_event_id, error_message, updated_at
+            FROM fax_auto_reply
+            WHERE provider_file_id = ?
+            """,
+            (provider_file_id,),
+        ).fetchone()
+    return _build_auto_reply_record(row) if row else None
+
+
+def update_auto_reply(
+    provider_file_id: str,
+    *,
+    status: str,
+    recipient_number: str | None = None,
+    run_id: str | None = None,
+    outgoing_event_id: int | None = None,
+    error_message: str | None = None,
+    updated_at: datetime | None = None,
+) -> None:
+    FAX_DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    timestamp = (updated_at or datetime.now(timezone.utc)).isoformat()
+    with sqlite3.connect(FAX_DATABASE_PATH) as connection:
+        create_fax_auto_reply_table(connection)
+        connection.execute(
+            """
+            UPDATE fax_auto_reply
+            SET status = ?,
+                recipient_number = COALESCE(?, recipient_number),
+                run_id = COALESCE(?, run_id),
+                outgoing_event_id = COALESCE(?, outgoing_event_id),
+                error_message = ?,
+                updated_at = ?
+            WHERE provider_file_id = ?
+            """,
+            (
+                status,
+                recipient_number,
+                run_id,
+                outgoing_event_id,
+                error_message,
+                timestamp,
+                provider_file_id,
+            ),
+        )
+
+
+def list_auto_replies(limit: int = 20) -> list[AutoReplyRecord]:
+    if not FAX_DATABASE_PATH.exists():
+        return []
+    with sqlite3.connect(FAX_DATABASE_PATH) as connection:
+        create_fax_auto_reply_table(connection)
+        rows = connection.execute(
+            """
+            SELECT provider_file_id, incoming_event_id, status, recipient_number,
+                   run_id, outgoing_event_id, error_message, updated_at
+            FROM fax_auto_reply
+            ORDER BY updated_at DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return [_build_auto_reply_record(row) for row in rows]
+
+
+def mark_existing_incoming_as_skipped(updated_at: datetime | None = None) -> int:
+    """이미 로컬 DB에 저장된 기존 수신 팩스들은 자동 회신 대상에서 제외한다."""
+    if not FAX_DATABASE_PATH.exists():
+        return 0
+    timestamp = (updated_at or datetime.now(timezone.utc)).isoformat()
+    with sqlite3.connect(FAX_DATABASE_PATH) as connection:
+        create_fax_event_table(connection)
+        create_fax_auto_reply_table(connection)
+        cursor = connection.execute(
+            """
+            INSERT OR IGNORE INTO fax_auto_reply (
+                provider_file_id,
+                incoming_event_id,
+                status,
+                updated_at
+            )
+            SELECT provider_file_id, id, 'skipped_existing', ?
+            FROM fax_event
+            WHERE direction = 'incoming' AND provider_file_id IS NOT NULL
+            """,
+            (timestamp,),
+        )
+        return max(0, cursor.rowcount)
 
 
 # (2026-11-25) @Gomchiiii 실제 인터넷 팩스 API를 연동할 때 이 Mock 발송 함수의 구현만 변경합니다.

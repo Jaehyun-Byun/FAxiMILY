@@ -161,19 +161,24 @@ class SolapiClient:
         json: dict[str, Any] | None = None,
         params: dict[str, str | int] | None = None,
     ) -> dict[str, Any]:
-        response = self.http_client.request(
-            method,
-            path,
-            json=json,
-            params=params,
-            headers={
-                "Authorization": build_authorization_header(
-                    self.settings.api_key,
-                    self.settings.api_secret,
-                ),
-                "Content-Type": "application/json",
-            },
-        )
+        try:
+            response = self.http_client.request(
+                method,
+                path,
+                json=json,
+                params=params,
+                headers={
+                    "Authorization": build_authorization_header(
+                        self.settings.api_key,
+                        self.settings.api_secret,
+                    ),
+                    "Content-Type": "application/json",
+                },
+            )
+        except httpx.HTTPError as error:
+            raise SolapiApiError(
+                f"SOLAPI 네트워크 요청에 실패했습니다: {error}"
+            ) from error
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as error:

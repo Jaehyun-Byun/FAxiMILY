@@ -214,17 +214,66 @@ def ensure_received_fax_pdf(document_path: Path) -> Path:
     return document_path
 
 
-def download_received_fax(url: str, file_id: str) -> None:
+def download_received_fax_sync(url: str, file_id: str) -> Path:
     parsed_url = urlparse(url)
     if parsed_url.scheme != "https":
-        return
+        raise ValueError("수신 팩스 다운로드 URL은 HTTPS여야 합니다.")
+    response = httpx.get(url, timeout=30.0, follow_redirects=True)
+    response.raise_for_status()
+    destination = save_received_fax_document(response.content, file_id)
+    fax.update_fax_event_document_path(file_id, str(destination))
+    return destination
+
+
+def download_received_fax(url: str, file_id: str) -> None:
     try:
-        response = httpx.get(url, timeout=30.0, follow_redirects=True)
-        response.raise_for_status()
-        destination = save_received_fax_document(response.content, file_id)
-        fax.update_fax_event_document_path(file_id, str(destination))
+        download_received_fax_sync(url, file_id)
     except (httpx.HTTPError, OSError, UnidentifiedImageError, ValueError):
         return
+
+
+def extract_provider_file_id(event: dict[str, object]) -> str | None:
+    file_id = first_string(event, "fileId", "faxFileId")
+    received_fax_id = first_string(event, "receivedFaxId", "id", "_id")
+    return file_id or (f"received:{received_fax_id}" if received_fax_id else None)
+
+
+def fetch_solapi_inbox(
+    settings: SolapiSettings,
+    *,
+    limit: int = 500,
+) -> list[dict[str, object]]:
+    received_items: list[dict[str, object]] = []
+    start_key: str | None = None
+    with SolapiClient(settings) as client:
+        while len(received_items) < limit:
+            page = client.list_received_faxes(
+                limit=min(100, limit - len(received_items)),
+                start_key=start_key,
+            )
+            for raw_item in page.items:
+                item: dict[str, object] = dict(raw_item)
+                if not received_fax_document_url(item):
+                    received_fax_id = first_string(
+                        item,
+                        "receivedFaxId",
+                        "id",
+                        "_id",
+                    )
+                    if received_fax_id:
+                        try:
+                            detail = client.get_received_fax(received_fax_id)
+                        except SolapiApiError:
+                            detail = {}
+                        if isinstance(detail, dict):
+                            item.update(detail)
+                received_items.append(item)
+                if len(received_items) >= limit:
+                    break
+            if not page.next_key or page.next_key == start_key or not page.items:
+                break
+            start_key = page.next_key
+    return received_items
 
 
 def first_string(event: dict[str, object], *keys: str) -> str | None:
@@ -246,11 +295,7 @@ def received_fax_document_url(event: dict[str, object]) -> str | None:
 
 
 def save_received_fax_event(event: dict[str, object]) -> tuple[bool, str | None, str | None]:
-    file_id = first_string(event, "fileId", "faxFileId")
-    received_fax_id = first_string(event, "receivedFaxId", "id", "_id")
-    provider_file_id = file_id or (
-        f"received:{received_fax_id}" if received_fax_id else None
-    )
+    provider_file_id = extract_provider_file_id(event)
     if not provider_file_id:
         return False, None, None
 
@@ -336,41 +381,8 @@ async def sync_solapi_inbox(
     except SolapiConfigurationError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
-    def load_inbox() -> list[dict[str, object]]:
-        received_items: list[dict[str, object]] = []
-        start_key: str | None = None
-        with SolapiClient(settings) as client:
-            while len(received_items) < limit:
-                page = client.list_received_faxes(
-                    limit=min(100, limit - len(received_items)),
-                    start_key=start_key,
-                )
-                for raw_item in page.items:
-                    item: dict[str, object] = dict(raw_item)
-                    if not received_fax_document_url(item):
-                        received_fax_id = first_string(
-                            item,
-                            "receivedFaxId",
-                            "id",
-                            "_id",
-                        )
-                        if received_fax_id:
-                            try:
-                                detail = client.get_received_fax(received_fax_id)
-                            except SolapiApiError:
-                                detail = {}
-                            if isinstance(detail, dict):
-                                item.update(detail)
-                    received_items.append(item)
-                    if len(received_items) >= limit:
-                        break
-                if not page.next_key or page.next_key == start_key or not page.items:
-                    break
-                start_key = page.next_key
-        return received_items
-
     try:
-        items = await run_in_threadpool(load_inbox)
+        items = await run_in_threadpool(fetch_solapi_inbox, settings, limit=limit)
     except SolapiApiError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
 

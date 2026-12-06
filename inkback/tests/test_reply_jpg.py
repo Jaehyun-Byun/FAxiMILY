@@ -77,6 +77,20 @@ def test_fax_tiff_is_one_white_page_without_decorations(new_run):
     assert image.getbbox() == (0, 0, 1728, 2292)
 
 
+def test_fax_tiff_paginates_long_reply_instead_of_crashing(new_run):
+    """30pt로도 1장을 넘는 긴 답장은 실패하지 않고 여러 페이지 흑백 Group 4 TIFF로 저장된다."""
+    paragraph = "그날 밤에는 창문 밖에 비가 부슬부슬 내렸고 라디오에서는 조용한 노래가 흘러나왔다. " * 8
+    text = "\n\n".join([paragraph] * 10) + "\n\n1997년, 스물여섯의 순영이가"
+    run_dir = new_run()
+    out = fax_tiff.save(run_dir, text)
+
+    with Image.open(out) as img:
+        assert img.format == "TIFF"
+        assert img.mode == "1"
+        assert img.info["compression"] == "group4"
+        assert getattr(img, "n_frames", 1) >= 2
+
+
 def test_long_letter_expands_height():
     """긴 편지(v4 1000자 이상)도 잘리지 않고 세로 높이가 자연스럽게 늘어난다."""
     paragraph = "그날 밤에는 창문 밖에 비가 부슬부슬 내렸고 라디오에서는 조용한 노래가 흘러나왔다. " * 6

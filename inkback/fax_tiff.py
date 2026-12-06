@@ -19,38 +19,74 @@ FONT_SIZES = (46, 42, 38, 34, 30)
 
 
 def save(run_dir: Path, text: str | None = None, *, filename: str = FILENAME) -> Path:
-    """답장을 1비트 흑백 Group 4 TIFF로 저장합니다."""
+    """답장을 1비트 흑백 Group 4 TIFF로 저장합니다 (1장 초과 시 여러 페이지 TIFF로 분할)."""
     if text is None:
         text = reply_jpg._read_composed_text(run_dir)
     if not text.strip():
         raise ValueError("팩스로 저장할 답장 내용이 비어 있다")
 
-    image = render(text)
+    pages = render_pages(text)
     out_path = Path(run_dir) / filename
-    image.save(out_path, format="TIFF", compression="group4", dpi=DPI)
+    first_page, *remaining_pages = pages
+    save_kwargs = {"format": "TIFF", "compression": "group4", "dpi": DPI}
+    if remaining_pages:
+        first_page.save(out_path, save_all=True, append_images=remaining_pages, **save_kwargs)
+    else:
+        first_page.save(out_path, **save_kwargs)
     return out_path
 
 
 def render(text: str, *, font_path: str | Path | None = None) -> Image.Image:
-    """장식 없이 순백 배경과 검정 글자만 사용해 한 페이지로 렌더링합니다."""
+    """장식 없이 순백 배경과 검정 글자만 사용해 첫 페이지를 렌더링합니다."""
+    return render_pages(text, font_path=font_path)[0]
+
+
+def render_pages(text: str, *, font_path: str | Path | None = None) -> list[Image.Image]:
+    """장식 없이 순백 배경과 검정 글자만 사용해 팩스 페이지 목록으로 렌더링합니다.
+
+    기본적으로는 46~30pt 중 1페이지에 들어가는 가장 큰 글자를 고르고,
+    30pt로도 1페이지를 넘으면 30pt 기준 여러 페이지로 안전하게 나눕니다.
+    """
     max_width = PAGE_WIDTH - MARGIN_X * 2
+    usable_height = PAGE_HEIGHT - MARGIN_TOP - MARGIN_BOTTOM
     selected = None
+    fallback = None
     for font_size in FONT_SIZES:
         font = reply_jpg._load_font(font_size, font_path=font_path)
         line_height = round(font_size * 1.55)
         rows = reply_jpg._layout_rows(text, font, max_width)
-        if len(rows) * line_height <= PAGE_HEIGHT - MARGIN_TOP - MARGIN_BOTTOM:
-            selected = (font, line_height, rows)
+        fallback = (font, line_height, rows)
+        if len(rows) * line_height <= usable_height:
+            selected = fallback
             break
-    if selected is None:
-        raise ValueError("답장이 팩스 한 페이지에 들어가지 않습니다. 답변 분량을 줄여 주세요.")
 
-    font, line_height, rows = selected
-    image = Image.new("L", (PAGE_WIDTH, PAGE_HEIGHT), 255)
-    draw = ImageDraw.Draw(image)
+    font, line_height, rows = selected or fallback
+    rows_per_page = max(1, usable_height // line_height)
+    chunks: list[list[tuple[str, str]]] = []
+    current: list[tuple[str, str]] = []
+    for row in rows:
+        if not current and row[0] == "blank":
+            continue
+        current.append(row)
+        if len(current) >= rows_per_page:
+            chunks.append(current)
+            current = []
+    if current or not chunks:
+        chunks.append(current)
+
     ascent = reply_jpg._font_ascent(font)
     text_offset = max(0, line_height - ascent - 10)
+    return [_render_page(chunk, font, line_height, text_offset) for chunk in chunks]
 
+
+def _render_page(
+    rows: list[tuple[str, str]],
+    font,
+    line_height: int,
+    text_offset: int,
+) -> Image.Image:
+    image = Image.new("L", (PAGE_WIDTH, PAGE_HEIGHT), 255)
+    draw = ImageDraw.Draw(image)
     y = MARGIN_TOP
     for kind, line in rows:
         if line:

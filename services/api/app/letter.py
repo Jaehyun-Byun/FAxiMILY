@@ -95,10 +95,15 @@ def run_inkback(payload: dict[str, object]) -> dict[str, str]:
     if process.returncode != 0:
         detail = process.stderr.strip().splitlines()[-1] if process.stderr.strip() else "Inkback 실행에 실패했습니다."
         raise RuntimeError(detail)
+    raw_stdout = process.stdout.strip()
     try:
-        result = json.loads(process.stdout)
+        result = json.loads(raw_stdout)
     except json.JSONDecodeError as error:
-        raise RuntimeError("Inkback 결과를 읽지 못했습니다.") from error
+        last_line = raw_stdout.splitlines()[-1] if raw_stdout else ""
+        try:
+            result = json.loads(last_line)
+        except json.JSONDecodeError:
+            raise RuntimeError("Inkback 결과를 읽지 못했습니다.") from error
     if not all(isinstance(result.get(key), str) and result[key] for key in ("run_id", "content", "image_file")):
         raise RuntimeError("Inkback 결과가 올바르지 않습니다.")
     return result
