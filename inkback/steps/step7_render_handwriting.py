@@ -16,6 +16,7 @@ compose()는 편지의 순서(본문, 서명, P.S.)를 정한다. 대역, simula
 
 from pathlib import Path
 
+import reply_jpg
 import run_folder
 
 STEP = 7
@@ -40,11 +41,15 @@ def run(run_dir: Path) -> Path:
 
 
 def stand_in(run_dir: Path) -> Path:
-    """손글씨 대신 편지 모양 글을 reply.md로 쓴다
+    """손글씨 대신 편지 모양 글을 reply.md로 쓰고 reply.jpg로 저장한다
 
     진짜 렌더가 없는 동안 run 대신 돈다. letter.png 대신 reply.md를 만들고, 만든 이름은 run.json에 남는다.
+    같은 편지 글을 reply.jpg 이미지로도 함께 저장한다.
     """
-    return run_folder.write(run_dir, "reply.md", compose(run_dir) + "\n")
+    text = compose(run_dir)
+    path = run_folder.write(run_dir, "reply.md", text + "\n")
+    reply_jpg.save(run_dir, text)
+    return path
 
 
 def compose(run_dir: Path) -> str:

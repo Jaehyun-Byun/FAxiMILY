@@ -14,6 +14,7 @@ import streamlit as st
 
 import answer_moment
 import reply_checks
+import reply_jpg
 import config
 import materials_loader
 import run_engine
@@ -59,6 +60,17 @@ def show_reply(run_dir) -> None:
         ]
         st.markdown("점검  " + "  ".join(marks))
         show_fixes(run_folder.read(run_dir, "reply.json"))
+        jpg = run_dir / reply_jpg.FILENAME
+        if jpg.is_file():
+            with st.expander(f"답장 이미지 ({jpg.name})"):
+                st.image(str(jpg), width="stretch")
+            st.download_button(
+                "답장 JPG 저장",
+                jpg.read_bytes(),
+                file_name=f"{run_dir.name}.jpg",
+                mime="image/jpeg",
+                key=f"dljpg_{run_dir.name}",
+            )
     st.caption(f"기록: {run_folder.summary(run_dir)}  |  {run_dir.name}")
     if st.button("단계 보기에서 열기", help="이 실행을 단계마다 보고, 결과 파일을 고친다"):
         st.session_state["run"] = run_dir.name

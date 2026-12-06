@@ -19,6 +19,7 @@ import answer_moment
 import claude_api
 import config
 import materials_loader
+import reply_jpg
 import run_engine
 import run_folder
 import data_shapes
@@ -181,6 +182,15 @@ def show_result(step) -> None:
         st.image(str(out), width="stretch")
     elif out.suffix in TEXT_TYPES:
         edit_file(out, f"step{step.STEP}")
+        if step.STEP == 7 and (jpg := run_dir / reply_jpg.FILENAME).is_file():
+            st.image(str(jpg), caption=jpg.name, width="stretch")
+            st.download_button(
+                f"{jpg.name} 받기",
+                jpg.read_bytes(),
+                file_name=f"{run_dir.name}.jpg",
+                mime="image/jpeg",
+                key=f"dljpg{step.STEP}",
+            )
     else:
         st.download_button(f"{out.name} 받기", out.read_bytes(), file_name=out.name, key=f"dl{step.STEP}")
 

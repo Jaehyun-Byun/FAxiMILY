@@ -34,6 +34,7 @@ from typing import get_args
 import answer_moment
 import claude_api
 import reply_checks
+import reply_jpg
 import config
 import materials_loader
 import run_engine
@@ -216,6 +217,8 @@ def _report(run_dir: Path, results: list, *, until: int | None, answer: str = ""
         lines.append(note)
     record = _read_record(run_dir) if until == 1 else run_folder.summary(run_dir)
     lines += ["기록  " + record, f"저장  {run_dir}"]
+    if not stopped and (jpg := run_dir / reply_jpg.FILENAME).is_file():
+        lines.append(f"이미지  {jpg}")
     return "\n".join(lines), stopped is None
 
 
