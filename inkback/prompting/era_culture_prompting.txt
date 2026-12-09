@@ -1,0 +1,28 @@
+{# (2026-12-08) @Jaehyun-Byun 답장 지시서 v5의 [그 무렵 노래와 방송] 부품입니다. 답장 시점 무렵 가요 순위 1위 노래, 그날 방송 중인 라디오와 진행자(별이 빛나는 밤에, 이문세), 텔레비전 드라마와 예능, 새로 개봉한 영화, 유행한 물건과 장소를 알려 줍니다 (Data_era/era_songs.json, era_culture.json에서 answer_moment.culture()가 고른다. 고르는 규칙은 data_shapes.EraCulture). 위키백과에서 날짜를 확인한 것만 들어 있고, 그날 뒤에 알게 될 것(1위를 몇 주 했나, 드라마가 언제 끝나나)은 넣지 않습니다. 고른 것이 없으면 블록이 통째로 빠집니다. 쓰는 값: culture, when, snapshot #}
+{# 그 시절 편지에는 "요즘 라디오에서 그 노래만 나와" 같은 한마디가 자연스럽게 섞인다. 그러나 늘어놓으면 시대 소개문이 된다. 그래서 하나둘만, 지나가듯 쓰게 한다 #}
+{% if culture.songs or culture.radio or culture.tv or culture.films or culture.things %}
+[그 무렵 노래와 방송] {{ when }} 무렵 네 둘레에서 들리고 보이던 것
+{% if culture.songs %}
+요즘 1위 노래: {{ culture.songs | join(", ") }}
+{% endif %}
+{% if culture.radio %}
+라디오:
+{% for line in culture.radio %}
+- {{ line }}
+{% endfor %}
+{% endif %}
+{% if culture.tv %}
+텔레비전:
+{% for line in culture.tv %}
+- {{ line }}
+{% endfor %}
+{% endif %}
+{% if culture.films %}
+극장에 걸린 영화: {{ culture.films | join(", ") }}
+{% endif %}
+{% if culture.things %}
+요즘 흔한 것과 자주 가는 곳: {{ culture.things | join(", ") }}
+{% endif %}
+이 가운데 {% if snapshot %}[그날]과 {% endif %}이야기에 어울리는 것 하나둘만 지나가듯 쓴다. 노래, 방송, 영화, 진행자 이름은 여기와 위에 적힌 것만 쓰고, 다 늘어놓지 않는다.
+
+{% endif %}

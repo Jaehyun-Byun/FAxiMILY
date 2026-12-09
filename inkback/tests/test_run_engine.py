@@ -14,17 +14,20 @@ def statuses(results):
 
 
 def test_fake_run_reaches_the_end(new_run):
-    """가짜 모드면 API 키 없이 7단계까지 간다. 빈자리(3: 기억 DB 없음, 7: 아직 없음)는 대역이 채운다.
+    """가짜 모드면 API 키 없이 9단계까지 간다. 기억 DB가 없으면 3단계는 대역이 채운다.
 
     6단계 근거 검증은 가짜 모드에서 "문제 없음"으로 답한 것으로 치므로 초안이 그대로 답장이 된다.
+    지시서 v1은 사진을 고르지 않으므로 7단계는 사진 없이(대역 없이) 끝나고, 묶음이 없는 편지라 9단계는 쌓지 않는다.
     """
     run_dir = new_run(settings=FAKE)
-    assert statuses(run_engine.run(run_dir)) == [(n, "done") for n in range(1, 8)]
+    assert statuses(run_engine.run(run_dir)) == [(n, "done") for n in range(1, 10)]
     log = run_folder.read(run_dir, "run.json")
-    assert [key for key, entry in log.steps.items() if entry.stand_in] == ["3", "7"]
+    assert [key for key, entry in log.steps.items() if entry.stand_in] == ["3"]
     assert run_folder.read(run_dir, "reply.json").body == step5_write_reply.EXAMPLE["body"]
-    assert (run_dir / "reply.md").exists() and not (run_dir / "letter.png").exists()
-    assert run_engine.run(run_dir) == []  # 다 있으니 다시 돌릴 것이 없다 (7단계는 run.json의 reply.md로 안다)
+    assert run_folder.read(run_dir, "photo.json").wanted is False
+    assert run_folder.read(run_dir, "talk.json").thread == ""
+    assert (run_dir / "reply.md").exists() and (run_dir / "reply.jpg").exists() and not (run_dir / "letter.png").exists()
+    assert run_engine.run(run_dir) == []  # 다 있으니 다시 돌릴 것이 없다
 
 
 def test_real_run_stops_without_key(new_run):
@@ -55,7 +58,7 @@ def test_command_line(new_run, capsys):
     assert run_engine.main([str(run_dir), "--until", "4"]) == 0
     assert run_engine.main([str(run_dir)]) == 1  # 키가 없어 5단계에서 멈춘다
     out = capsys.readouterr().out
-    assert "[2/7] Persona 판정: persona.json 생성" in out
-    assert "[3/7] 기억 검색: memories.json 생성 (대역: " in out
+    assert "[2/9] Persona 판정: persona.json 생성" in out
+    assert "[3/9] 기억 검색: memories.json 생성 (대역: " in out
     assert "API 키가 없다" in out
     assert "여기서 멈췄다." in out

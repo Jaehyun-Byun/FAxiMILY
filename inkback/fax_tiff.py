@@ -25,9 +25,15 @@ def save(run_dir: Path, text: str | None = None, *, filename: str = FILENAME) ->
     if not text.strip():
         raise ValueError("팩스로 저장할 답장 내용이 비어 있다")
 
-    pages = render_pages(text)
+    return save_pages(run_dir, render_pages(text), filename=filename)
+
+
+def save_pages(run_dir: Path, pages: list[Image.Image], *, filename: str = FILENAME) -> Path:
+    """이미 그린 페이지들을 1비트 흑백 Group 4 TIFF 한 파일로 저장합니다 (8단계 손글씨 렌더가 손글씨 페이지와 사진 페이지를 넘깁니다)."""
+    if not pages:
+        raise ValueError("팩스로 저장할 페이지가 없다")
     out_path = Path(run_dir) / filename
-    first_page, *remaining_pages = pages
+    first_page, *remaining_pages = [page.convert("1") for page in pages]
     save_kwargs = {"format": "TIFF", "compression": "group4", "dpi": DPI}
     if remaining_pages:
         first_page.save(out_path, save_all=True, append_images=remaining_pages, **save_kwargs)

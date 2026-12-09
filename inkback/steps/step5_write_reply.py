@@ -4,9 +4,12 @@
 5. 답장 생성
 
 하는 일: 지시문대로 부모의 말투로 답장을 쓴다
-도구:    Claude API (구조화 출력으로 body, ps, cited 모양을 보장)
+도구:    Claude API (구조화 출력으로 body, ps, cited, photo_caption, photo_scene 모양을 보장)
 받는 것: 실행 폴더의 request.json (생각 깊이), prompt.txt
 만드는 것: 실행 폴더의 draft.json
+
+지시문이 쓰라고 하지 않은 칸은 비운다: [출력 형식]에 "- ps:"가 없으면(v4, v5) ps를,
+"- photo_scene:"이 없으면(사진을 붙이지 않는 답장) photo_scene과 photo_caption을.
 """
 
 from pathlib import Path
@@ -40,6 +43,9 @@ EXAMPLE = {
     ),
     "ps": "민지야, 너는 엄마 닮아서 걱정 많은 애로 컸니?",
     "cited": ["m_017", "m_021", "m_009"],
+    # 사진을 붙이는 답장(v5)에서만 남는다. 아니면 run이 비운다
+    "photo_scene": "신림동 자취방 창가 책상 앞에서 하늘색 니트를 입고 원서 봉투를 든 채 웃고 있다. 책상에는 카세트 라디오와 공책이 놓여 있다.",
+    "photo_caption": "1990년 가을, 자취방에서. 원서 쓰다 말고 은정이가 찍어 줌",
 }
 
 
@@ -58,4 +64,7 @@ def run(run_dir: Path) -> Path:
     if not reply_checks.asks_ps(prompt):
         # 지시서 v4는 P.S.를 쓰지 않는다 (2026-12-05). Claude가 그래도 채웠거나 가짜 모드 예시에 있으면 비운다
         draft = draft.model_copy(update={"ps": ""})
+    if not reply_checks.asks_photo(prompt):
+        # 사진을 붙이지 않는 답장이다 (v1~v4, 또는 v5에서 4단계가 사진을 고르지 않았다)
+        draft = draft.model_copy(update={"photo_scene": "", "photo_caption": ""})
     return run_folder.write(run_dir, OUTPUT, draft)

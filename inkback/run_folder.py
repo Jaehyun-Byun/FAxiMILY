@@ -3,7 +3,7 @@
 """
 실행 폴더 다루기
 
-create()     새 실행 폴더에 주문서, 가족 사본, 들어온 편지를 넣는다 (simulate, studio가 쓴다)
+create()     새 실행 폴더에 주문서, 가족 사본, 지난 편지(history.json), 들어온 편지를 넣는다 (simulate, studio, 서버가 쓴다)
 read()       파일을 읽고 schemas의 모양으로 확인한다
 write()      모양을 확인한 뒤 파일을 쓴다
 run_step()   단계 하나를 실행하고 결과(상태, 걸린 시간, 토큰, 대역 여부)를 run.json에 남긴다
@@ -27,6 +27,7 @@ from pydantic import BaseModel, ValidationError
 import claude_api
 import config
 import data_shapes
+import letter_thread
 
 RUNS_DIR = config.OUT_DIR / "runs"
 
@@ -47,10 +48,12 @@ def create(
     *,
     letter_text: str | None = None,
     fax: tuple[str, bytes] | None = None,
+    history: data_shapes.History | None = None,
 ) -> Path:
-    """새 실행 폴더를 만들고 주문서(request.json), 가족 사본(family.json), 들어온 편지를 넣는다.
+    """새 실행 폴더를 만들고 주문서(request.json), 가족 사본(family.json), 지난 편지(history.json), 들어온 편지를 넣는다.
 
     편지는 글(letter_text)이나 사진(fax: 파일 이름과 내용) 중 하나만 넣는다.
+    history를 주지 않으면 주문서의 편지 묶음(thread)에서 읽는다 (letter_thread.load). 묶음이 비면 빈 기록이다.
     """
     if (letter_text is None) == (fax is None):
         raise ValueError("편지는 글이나 사진 중 하나만 넣는다")
@@ -60,10 +63,18 @@ def create(
         raise ValueError(f"사진 편지는 {', '.join(data_shapes.FAX_SUFFIXES)} 파일만 받는다")
     if request.family_id != family.family_id:
         raise ValueError(f"주문서의 가족({request.family_id})과 가족 데이터({family.family_id})가 다르다")
+    if history is None:
+        history = letter_thread.load(request.thread)
+    if history.family_id and history.family_id != family.family_id:
+        raise ValueError(
+            f"편지 묶음 {request.thread}은(는) 가족 {history.family_id}의 묶음이다. "
+            f"가족 {family.family_id}의 편지는 다른 묶음 이름으로 보낸다"
+        )
 
     run_dir = _new_folder(request)
     write(run_dir, "request.json", request)
     write(run_dir, "family.json", family)
+    write(run_dir, "history.json", history)
     if letter_text is not None:
         write(run_dir, "letter_in.txt", letter_text.strip() + "\n")
     else:

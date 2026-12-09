@@ -6,6 +6,8 @@
 --   families        부모 한 사람과 자녀 한 사람       era_events   실제 시대 사건 (언제 일어났나)
 --   raw_items       전처리 전 원문 (고치지 않음)      era_terms    시대 말과 물건 (언제부터 있었나)
 --                                                     era_speech   그 무렵 또래가 쓰던 말 (출처와 함께)
+--   letter_threads, letter_exchanges, talk_cards    era_culture  그 무렵 노래와 방송
+--                   주고받은 편지와 대화 카드 (지시서 v5)
 --   life_periods    나이대별 사는 곳과 하던 일
 --   age_snapshots   나이마다 답장 시점과 그때의 삶
 --   people          만난 날과 시기별 관계가 붙은 사람
@@ -197,6 +199,66 @@ CREATE TABLE IF NOT EXISTS era_speech (
     url         text NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS era_speech_by_date ON era_speech (since);
+
+-- 그 무렵 노래와 방송 (Data_era/era_songs.json, era_culture.json): 가요 순위 1위, 라디오와 진행자, 드라마, 예능, 영화, 유행한 물건.
+-- 지시서 v5가 답장 시점에 맞는 것만 넣는다 (지시문은 파일에서 읽고, 이 표는 보관하고 살펴보는 용도)
+CREATE TABLE IF NOT EXISTS era_culture (
+    kind            text NOT NULL,                           -- 노래, 라디오, 드라마, 예능, 만화, 영화, 물건, 장소, 서비스, 놀이
+    name            text NOT NULL,
+    by_whom         text NOT NULL DEFAULT '',                -- 가수, 진행자, 방송사, 만든 회사
+    since           date NOT NULL,                           -- 노래는 처음 1위를 한 날, 영화는 개봉일
+    since_precision text NOT NULL,
+    until           date,                                    -- 끝난 날 (그날까지 방송했다)
+    detail          text NOT NULL DEFAULT '',
+    importance      int NOT NULL DEFAULT 3,
+    note            text NOT NULL DEFAULT '',
+    source          text NOT NULL,
+    url             text NOT NULL DEFAULT '',
+    PRIMARY KEY (kind, name, by_whom, since)
+);
+CREATE INDEX IF NOT EXISTS era_culture_by_date ON era_culture (since);
+
+-- 주고받은 편지 (지시서 v5). 원본은 out/threads/<묶음>/thread.json (letter_thread.py), 아래 표는 검색용 사본이다
+CREATE TABLE IF NOT EXISTS letter_threads (
+    thread      text PRIMARY KEY,                            -- 편지 묶음 이름 (팩스 서버는 가족 id)
+    synced_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS letter_exchanges (
+    thread         text NOT NULL REFERENCES letter_threads ON DELETE CASCADE,
+    n              int NOT NULL,                             -- 몇 번째로 주고받은 편지인가
+    run_id         text NOT NULL DEFAULT '',
+    sent_on        date NOT NULL,                            -- 자녀가 보낸 날 (지금)
+    as_of          date,                                     -- 답장을 쓴 부모의 날짜 (그 시절)
+    parent_age     int NOT NULL,
+    letter         text NOT NULL,
+    reply          text NOT NULL,
+    photo_caption  text NOT NULL DEFAULT '',
+    PRIMARY KEY (thread, n)
+);
+
+-- 대화 카드: 편지에서 뽑은 질문, 약속, 사실, 마음, 부탁 (9단계 편지 기억이 만든다). 3단계가 이번 편지와 비슷한 것을 찾는다
+CREATE TABLE IF NOT EXISTS talk_cards (
+    thread        text NOT NULL REFERENCES letter_threads ON DELETE CASCADE,
+    card_id       text NOT NULL,                             -- t02_3: 두 번째 편지의 세 번째 카드
+    n             int NOT NULL,
+    who           text NOT NULL,                             -- child(자녀 편지), parent(부모 답장)
+    kind          text NOT NULL,
+    text          text NOT NULL,
+    open          boolean NOT NULL DEFAULT false,            -- 아직 답을 듣지 못한 질문, 지키지 않은 약속
+    content_hash  text NOT NULL,
+    PRIMARY KEY (thread, card_id)
+);
+
+CREATE TABLE IF NOT EXISTS talk_embeddings (
+    thread        text NOT NULL,
+    card_id       text NOT NULL,
+    model         text NOT NULL,
+    content_hash  text NOT NULL,                             -- 이 값이 talk_cards와 다르면 다시 임베딩한다
+    embedding     vector(1024) NOT NULL,
+    PRIMARY KEY (thread, card_id, model),
+    FOREIGN KEY (thread, card_id) REFERENCES talk_cards ON DELETE CASCADE
+);
 
 -- 사람이 DB를 열어 볼 때 쓰는 보기: 가족별 기억 카드를 일어난 순서대로, 임베딩이 있는지와 함께
 CREATE OR REPLACE VIEW card_timeline AS

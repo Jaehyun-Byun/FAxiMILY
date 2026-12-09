@@ -42,13 +42,31 @@ try:
     letters = [materials_loader.load_letter(path) for path in materials_loader.list_letters()]
     events, terms = materials_loader.load_era()
     speech = materials_loader.load_era_speech()
+    culture = materials_loader.load_era_culture()
     report(
         bool(family_ids),
         "재료",
-        f"가족 {len(family_ids)}, 시험 편지 {len(letters)}, 시대 사건 {len(events)}, 시대 말 {len(terms)}, 또래 말 {len(speech)}",
+        f"가족 {len(family_ids)}, 시험 편지 {len(letters)}, 시대 사건 {len(events)}, 시대 말 {len(terms)}, 또래 말 {len(speech)}, "
+        f"노래와 방송 {len(culture)}",
     )
 except (OSError, ValueError) as error:
     report(False, "재료", str(error))
+
+# 손글씨 글꼴 (8단계): 시대마다 찾은 글꼴. 하나도 없으면 기본 글꼴로 쓰므로 실패로 치지 않는다
+import letter_paper  # noqa: E402
+
+for paper_key in letter_paper.PAPERS:
+    hand = letter_paper.hand_for(paper_key)
+    print(f"[정보] 손글씨 글꼴 {paper_key}  ({', '.join(hand.names)})")
+
+# 편지 묶음 (9단계 편지 기억, out/threads/)
+import letter_thread  # noqa: E402
+
+threads = letter_thread.names()
+print(
+    f"[정보] 편지 묶음 {len(threads)}개"
+    + (f"  ({', '.join(f'{name} {len(letter_thread.load(name).exchanges)}번' for name in threads)})" if threads else "")
+)
 # 지시문 (prompting/): 모든 파일이 Jinja2 문법에 맞고, 지시서가 부르는 부품이 다 있고, 기본 답장 지시서가 있는지
 try:
     prompt_files = sorted(path.name for path in config.PROMPTING_DIR.glob("*.txt"))
@@ -65,6 +83,11 @@ except (OSError, jinja2.TemplateError) as error:
 env_exists = (config.ROOT / ".env").exists()
 report(env_exists, ".env 파일", "있음" if env_exists else ".env.example을 복사해 .env를 만든다")
 report(config.has_api_key(), "ANTHROPIC_API_KEY", "설정됨" if config.has_api_key() else ".env에 키를 붙여 넣는다")
+# 이미지 모델 키는 없어도 된다 (7단계 사진 부록이 사진 자리를 그린다). 키 값은 출력하지 않는다
+print(
+    "[정보] GEMINI_API_KEY  "
+    + (f"(설정됨, 사진 부록 {config.IMAGE_MODEL}, 한 장에 돈이 든다)" if config.has_image_key() else "(없음, 사진 대신 사진 자리를 그린다)")
+)
 
 # 5. 기억 DB (3단계 기억 검색). 설정이 없으면 3단계는 대역이 돌므로 실패로 치지 않는다
 import memory_store  # noqa: E402

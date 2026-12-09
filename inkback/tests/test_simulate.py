@@ -1,19 +1,26 @@
 # (2026-12-04) @Jaehyun-Byun 시뮬레이터(simulate.py)가 시험 편지와 직접 쓴 편지를 끝까지 돌려 편지 모양으로 보여 주고, 돈이 드는 실수는 시작 전에 막는지 확인하는 테스트입니다.
 
+import re
+
 import pytest
 
+import letter_thread
 import materials_loader
 import run_folder
 import simulate
 
+SIGNATURE = re.compile(r"\n\d{4}년, \S+의 \S+가\n")  # 편지 끝 서명: "1990년, 스물다섯의 선영이가"
+
 
 def test_one_letter_in_fake_mode(runs_dir, capsys):
-    """가짜 전체 흐름: s01 편지가 API 없이 끝까지 가고, 편지, 점검, 기록, 저장 위치가 나온다."""
-    assert simulate.main(["s01", "--fake"]) == 0
+    """가짜 전체 흐름: s01 편지가 API 없이 끝까지 가고, 편지(서명까지), 점검, 편지 기억, 기록, 저장 위치가 나온다.
+    지시서 v5는 P.S.를 쓰지 않고, 묶음 없이 보낸 편지는 쌓지 않는다."""
+    assert simulate.main(["s01", "--fake", "--prompt", "v5", "--attach", "never"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("━━ s01_")
-    for head in ("\nP.S. ", "\n점검  ", "\n기록  ", "\n저장  "):
+    for head in ("\n1990년, 스물다섯의 선영이가\n", "\n점검  ", "\n기억  한 번짜리 편지라 쌓지 않았다", "\n기록  ", "\n저장  ", "\n이미지  "):
         assert head in out, head
+    assert "\nP.S. " not in out and "\n동봉  " not in out
     assert "가짜 모드" in out
     run_dir = run_folder.list_runs()[0]
     assert run_folder.read(run_dir, "request.json").source == "sim"
@@ -46,7 +53,37 @@ def test_photo_letter_to_the_end(runs_dir, capsys):
     """--photo만 주면 사진을 읽고 답장까지 간다. 사진을 얼마나 잘 읽었는지 한 줄이 붙는다."""
     assert simulate.main(["s05", "--photo", "--fake"]) == 0
     out = capsys.readouterr().out
-    assert "\nP.S. " in out and "\n사진  읽기 어려운 곳 없음, 정답과 글자 100% 같다" in out
+    assert SIGNATURE.search(out) and "\n사진  읽기 어려운 곳 없음, 정답과 글자 100% 같다" in out
+
+
+def test_thread_continues_and_attaches_a_photo(runs_dir, capsys):
+    """--thread로 이어 보내면 9단계가 묶음에 차례로 쌓고, 두 번째 편지의 지시문은 앞의 편지를 기억한다.
+    --attach always면 답장에 그 시절 사진(가짜 모드라 사진 자리)을 붙이고 '동봉' 줄이 나온다."""
+    first = ["엄마, 나 이사했어.", "--family", "p01", "--thread", "p01", "--fake", "--prompt", "v5"]
+    assert simulate.main([*first, "--attach", "always"]) == 0
+    out = capsys.readouterr().out
+    assert "\n동봉  사진 한 장 (" in out and "\n기억  묶음 p01의 1번째 편지로 쌓았다" in out
+
+    assert simulate.main(["엄마, 이사한 집 좋아.", *first[1:], "--attach", "never"]) == 0
+    out = capsys.readouterr().out
+    assert "\n기억  묶음 p01의 2번째 편지로 쌓았다" in out and "\n동봉  " not in out
+    newest = run_folder.list_runs()[0]
+    assert "[우리가 주고받은 편지]" in run_folder.read(newest, "prompt.txt")
+    assert len(letter_thread.load("p01").exchanges) == 2
+
+
+def test_thread_of_another_family_stops_before_any_run(runs_dir, capsys):
+    """한 묶음에는 한 가족의 편지만 쌓인다. 다른 가족의 묶음 이름을 주면 실행 폴더를 만들기 전에 멈춘다."""
+    assert simulate.main(["미정아, 안녕.", "--family", "p02", "--thread", "함께", "--fake", "--attach", "never"]) == 0
+    capsys.readouterr()
+    before = run_folder.list_runs()
+    with pytest.raises(SystemExit):
+        simulate.main(["엄마, 안녕.", "--family", "p01", "--thread", "함께", "--fake"])
+    assert "가족 p02의 편지 묶음이다" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        simulate.main(["s01", "s08", "--thread", "함께", "--fake"])  # 두 가족(p01, p02)의 편지를 한 묶음에
+    assert "한 가족의 편지만" in capsys.readouterr().err
+    assert run_folder.list_runs() == before
 
 
 def test_reading_is_compared_with_the_answer():
@@ -72,6 +109,7 @@ def test_typed_letter(runs_dir, capsys):
         (["s05", "--photo", "--dry"], "사진 편지는 1단계에서 Claude가 읽으므로"),  # 사진은 --dry여도 Claude를 부른다
         (["s01", "--photo", "--fake"], "s01_취업에는 사진이 없다"),
         (["엄마", "--family", "p01", "--photo", "--fake"], "--photo는 시험 편지에만"),
+        (["엄마", "--family", "p01", "--thread", "../밖", "--fake"], "묶음 이름 '../밖'에는 한글, 영문, 숫자, _, -만 쓴다"),
     ],
 )
 def test_mistakes_stop_before_any_run(runs_dir, capsys, argv, message):

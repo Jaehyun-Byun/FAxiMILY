@@ -1,4 +1,4 @@
-<!-- (2026-12-05) @Jaehyun-Byun 기억 DB(PostgreSQL + pgvector)의 설계 문서입니다. 왜 날짜까지 필요한지, 표가 무엇을 담는지, 두 데모 페르소나를 어떻게 넣었는지, 어떻게 켜고 찾아보는지를 처음 보는 사람 기준으로 정리했습니다. -->
+<!-- (2026-12-05) @Jaehyun-Byun 기억 DB(PostgreSQL + pgvector)의 설계 문서입니다. 왜 날짜까지 필요한지, 표가 무엇을 담는지, 두 데모 페르소나를 어떻게 넣었는지, 어떻게 켜고 찾아보는지를 처음 보는 사람 기준으로 정리했습니다. (2026-12-09) 주고받은 편지와 대화 카드(편지 묶음), 그 무렵 노래와 방송 자료를 더했습니다. -->
 
 # 기억 DB
 
@@ -6,7 +6,7 @@
 > 기억 DB는 이 규칙을 데이터로 지키는 곳이다.
 
 - 코드: `memory_store.py` (넣기, 찾기, 보기), `memory_store_schema.sql` (표), `docker-compose.yml` (DB 켜기)
-- 쓰는 곳: 3단계 기억 검색 (`steps/step3_search_memories.py`), 2단계가 답장 시점을 정한다 (`steps/step2_decide_parent_age.py`)
+- 쓰는 곳: 3단계 기억 검색 (`steps/step3_search_memories.py`), 2단계가 답장 시점을 정한다 (`steps/step2_decide_parent_age.py`), 9단계 편지 기억이 주고받은 편지를 넣는다 (`steps/step9_remember_letters.py`)
 - 데모 데이터: `Data_families(demo)/p02_김미정/`, `Data_families(demo)/p03_이순영/`, `Data_era/`
 
 ---
@@ -26,7 +26,7 @@
 
 1. **기억**: 카드마다 일어난 날(`occurred_on`)과 그 날짜를 얼마나 정확히 아는지(`date_precision`)
 2. **사람**: 처음 만난 날(`first_met`)과 관계가 바뀐 날(`roles[].since`)
-3. **시대**: 사회 사건이 일어난 날(`era_events`), 말과 물건이 생긴 날(`era_terms`), 그 무렵 또래 말이 쓰였다고 확인된 날(`era_speech`, 출처와 함께). 4단계 지시문은 이 셋을 DB가 아니라 `Data_era/` 파일에서 바로 읽고, DB에는 보관하고 살펴보려고 같은 내용을 넣는다
+3. **시대**: 사회 사건이 일어난 날(`era_events`), 말과 물건이 생긴 날(`era_terms`), 그 무렵 또래 말이 쓰였다고 확인된 날(`era_speech`, 출처와 함께), 노래가 처음 1위를 한 날과 방송이 하던 때(`era_culture`, 출처와 함께). 4단계 지시문은 이 넷을 DB가 아니라 `Data_era/` 파일에서 바로 읽고, DB에는 보관하고 살펴보려고 같은 내용을 넣는다
 
 그리고 나이마다 **답장 시점** 하루를 정했다 (`age_snapshots`). 답장은 그날을 사는 부모가 쓴다.
 
@@ -41,7 +41,8 @@
 재료 파일 = 원본                Data_families(demo)/p03_이순영/
                                 profile.json  voice.json  people.json
                                 memories.json  snapshots.json  hindsight.json  raw/
-                              Data_era/era_events.json, era_terms.json   (모든 가족이 같이 쓴다)
+                              Data_era/era_events.json, era_terms.json, ...   (모든 가족이 같이 쓴다)
+                              out/threads/<묶음>/thread.json   주고받은 편지와 대화 카드 (9단계가 쌓는다)
   │  python memory_store.py sync     카드를 bge-m3로 임베딩 (바뀐 카드만)
   ▼
 기억 DB = 검색용 사본            Docker 안의 PostgreSQL 17 + pgvector   (지워도 sync로 다시 만든다)
@@ -49,7 +50,8 @@
   ▼  편지 한 통마다
 2단계 Persona 판정   자녀 26살 → 1997-09-09의 이순영 ("지훈이를 낳고 엿새째")
 3단계 기억 검색      1997-09-09까지의 카드 50장 중에서 편지와 비슷한 5장
-4단계 지시문 조립 → 5단계 Claude 답장
+                     (이어지는 편지면) 앞의 편지에서 뽑은 대화 카드 가운데 열린 것과 이번 편지와 비슷한 것
+4단계 지시문 조립 → 5단계 Claude 답장 → ... → 9단계 편지 기억: 묶음 파일에 쌓고 DB에도 넣는다
 ```
 
 **원본은 언제나 파일이다.** 사람이 고치는 곳은 파일이고, DB는 찾기 빠르게 만든 사본이다. 파일을 고치면 `sync`를 다시 하면 된다. DB를 통째로 지워도 잃는 것이 없다.
@@ -125,10 +127,11 @@ p03 이순영 26살의 답장 시점: 1997-09-09  "지훈이를 낳고 엿새째
 
 ### 3-5. 시대: 사건과 말
 
-- `Data_era/era_events.json` (39개): 성수대교 붕괴(1994-10-21), 삼풍백화점 붕괴(1995-06-29), 기아 사태(1997-07-15), IMF 구제금융 신청(1997-11-21), 5개 은행 퇴출(1998-06-29), 인천공항 개항(2001-03-29), 월드컵 4강(2002-06-22) 같은 실제 사건. 카드는 `era_events`로 이 id를 가리킨다.
+- `Data_era/era_events.json` (119개, 1980~2009년): 성수대교 붕괴(1994-10-21), 삼풍백화점 붕괴(1995-06-29), 기아 사태(1997-07-15), IMF 구제금융 신청(1997-11-21), 5개 은행 퇴출(1998-06-29), 인천공항 개항(2001-03-29), 월드컵 4강(2002-06-22) 같은 실제 사건. 카드는 `era_events`로 이 id를 가리킨다.
 - `Data_era/era_terms.json` (60개): 말과 물건이 **언제부터 있었고**(`since`) **언제부터 흔했나**(`common_from`), 그 전에는 무엇을 썼나(`instead`). 삐삐, 시티폰, 문자, PC방, 싸이월드, 카카오톡, 노래 제목까지.
 
-- `Data_era/era_speech.json` (25개): 그 무렵 또래가 쓰던 말(유행어, PC통신 말, 삐삐 숫자, 이모티콘). 날짜는 그 말이 쓰였다고 확인한 그때의 자료(그해 신문의 유행어 정리, 국립국어연구원 글)의 날짜이고, 말마다 출처 주소를 단다. 지시서 v4가 답장 시점 전 5년 사이의 말만 넣는다. 지금은 1995~1999년만 있다. 글에서 찾는 말이 아니라서("넘", "번개"는 보통 말과 겹친다) `era_terms`와 따로 DB의 `era_speech` 표에 넣는다.
+- `Data_era/era_speech.json` (47개): 그 무렵 또래가 쓰던 말(유행어, PC통신 말, 삐삐 숫자, 이모티콘). 날짜는 그 말이 쓰였다고 확인한 자료(그해 신문의 유행어 정리, 국립국어연구원 글, 해를 적은 회고 기사, 위키백과)의 날짜이고, 말마다 출처 주소를 단다. 지시서 v4, v5가 답장 시점 전 5년 사이의 말만 넣는다. 1980~1993년 코미디와 광고의 유행어("못생겨서 죄송합니다", "반갑구만 반가워요", "영구 없다", "따봉", "그래, 결심했어" 등 16개), 1995~1999년, 2000년대(엽기, 얼짱, 몸짱)가 있다. 글에서 찾는 말이 아니라서("넘", "번개"는 보통 말과 겹친다) `era_terms`와 따로 DB의 `era_speech` 표에 넣는다.
+- `Data_era/era_songs.json` (543개)과 `era_culture.json` (126개): 그해 가요 순위 1위 노래(1981~2009년, 위키백과의 KBS 가요톱10과 SBS 인기가요 1위 목록), 라디오와 그때의 진행자, 드라마, 예능, 만화, 영화, 유행한 물건과 장소. 칸마다 출처를 단다. 지시서 v5의 [그 무렵 노래와 방송]이 되고, DB에는 둘을 합쳐 `era_culture` 표 하나에 넣는다 (669개). 고르는 규칙은 `README.md`의 "그 시절 자료".
 
 `tests/test_memory_data.py`가 스냅샷마다 "그날 부모가 아는 글"(스냅샷 글과 그날까지의 카드)에 그 뒤에 생긴 말이 없는지 본다.
 
@@ -136,7 +139,8 @@ p03 이순영 26살의 답장 시점: 1997-09-09  "지훈이를 낳고 엿새째
 
 | 쓰는 곳 | 거르는 법 |
 |---|---|
-| 지시서 v2~v4의 "요즘 뉴스" | 답장 시점까지 1년 사이의 사건, 제목만 (사건 설명에는 나중에 알려진 사실이 섞일 수 있어서 넣지 않는다) |
+| 지시서 v2~v5의 "요즘 뉴스" | 답장 시점까지 1년 사이의 사건, 제목만 (사건 설명에는 나중에 알려진 사실이 섞일 수 있어서 넣지 않는다) |
+| 지시서 v5의 "그 무렵 노래와 방송" | 그날 전에 시작한 것만. 노래는 처음 1위를 한 날부터 1년, 라디오는 그날의 진행자, 영화는 개봉하고 1년 (그 노래가 몇 주 1위를 할지처럼 그날 뒤에 알게 될 것은 넣지 않는다) |
 | "요즘 흔한 물건과 말" | 그날 전 10년 사이에 흔해진 것 (`common_from`, 없으면 `since`). 더 오래된 것은 스냅샷에 이미 있다 |
 | "있지만 아직 드문 것" | 있지만 `common_from` 전인 것과, 그때 흔히 쓰던 것(`instead` 가운데 그날 있던 것) |
 | "편지 속 그때 없던 말" | 자녀 편지에 나오는 말 가운데 `since`가 답장 시점 뒤인 것. 같은 말의 여러 이름(카톡, 단톡방)은 한 묶음 |
@@ -161,7 +165,11 @@ families ─┬─ raw_items        원문 (고치지 않음)
           ├─ memory_cards ─── memory_embeddings   카드 1장 x 임베딩 모델 1개 = 1024차원 벡터 1개
           └─ reflections      지금 돌아본 생각 (지시문에 넣지 않음)
 
-era_events, era_terms, era_speech   모든 가족이 같이 쓰는 시대 자료
+era_events, era_terms, era_speech, era_culture   모든 가족이 같이 쓰는 시대 자료
+
+letter_threads ─┬─ letter_exchanges   편지 묶음 하나와 그 안에서 주고받은 편지 (원본은 out/threads/의 파일)
+                └─ talk_cards ─── talk_embeddings   대화 카드 1장 x 임베딩 모델 1개
+
 store_info                    스키마 파일의 지문 (바뀌면 표를 다시 만든다)
 card_timeline (보기)          사람이 열어 보는 용도: 카드를 일어난 순서대로
 ```
@@ -180,6 +188,13 @@ card_timeline (보기)          사람이 열어 보는 용도: 카드를 일어
 | `era_events` | 시대 사건 하나 | `occurred_on`, `title` |
 | `era_terms` | 말이나 물건 하나 | `since`, `common_from`, `instead` |
 | `era_speech` | 그 무렵 또래 말 하나 | `since`(확인한 자료의 날짜), `since_note`, `source`, `url` |
+| `era_culture` | 노래, 방송, 영화, 유행한 물건 하나 (진행자가 바뀌면 진행자마다 한 줄) | `kind`, `name`, `by_whom`, `since`, `until`, `importance`, `source`, `url` |
+| `letter_threads` | 편지 묶음 하나 | `thread`(묶음 이름, 팩스 서버는 가족 id) |
+| `letter_exchanges` | 주고받은 편지 한 번 (자녀 편지와 부모 답장) | `n`(몇 번째), `sent_on`(자녀가 보낸 날, 지금), `as_of`(답장을 쓴 부모의 날, 그 시절), `parent_age`, `letter`, `reply`, `photo_caption` |
+| `talk_cards` | 대화 카드 한 장 | `card_id`(`t02_3`: 두 번째 편지의 세 번째 카드), `who`(child, parent), `kind`(질문, 약속, 사실, 마음, 부탁), `text`, `open`(아직 답을 듣지 못한 질문, 지키지 않은 약속) |
+| `talk_embeddings` | 대화 카드 1장 x 모델 1개 | `embedding vector(1024)`, `content_hash` |
+
+편지 묶음의 원본은 `out/threads/<묶음>/thread.json` 파일이다 (`letter_thread.py`). 기억 카드와 같이, 표는 찾기 빠르게 만든 사본이라 지워도 `sync`로 다시 만든다.
 
 ### 카드 칸을 이렇게 나눈 까닭
 
@@ -290,6 +305,16 @@ ORDER BY e.embedding <=> :편지_벡터 LIMIT 20
 - **pgvector**: PostgreSQL에 벡터 칸과 거리 연산을 더하는 확장. ①의 날짜 거르기(SQL)와 ②의 벡터 찾기를 **한 질의**로 한다. 따로 벡터 DB를 두면 날짜로 거른 결과와 벡터 결과를 코드에서 다시 맞춰야 한다.
 - 카드가 가족마다 100장 안팎이라 인덱스(HNSW) 없이 전부 비교해도 순식간이다. 가족이 수천 장이 되면 그때 인덱스를 단다.
 
+### 이어지는 편지: 대화 카드 찾기 (지시서 v5)
+
+같은 편지 묶음으로 두 번째 편지부터는 3단계가 기억 카드와 별도로 **대화 카드**(앞의 편지에서 9단계가 뽑은 질문, 약속, 사실, 마음, 부탁)도 고른다.
+
+1. **열린 카드 먼저**: 아직 매듭짓지 못한 카드(답을 듣지 못한 질문, 지키지 않은 약속, 들어주지 않은 부탁)는 비슷함과 상관없이 넘긴다. 다음 답장이 그 뒷얘기를 묻거나 밀린 답을 해야 하기 때문이다.
+2. **비슷한 카드**: 이번 편지 글을 bge-m3로 바꿔, 그 묶음의 대화 카드 가운데 가까운 6장(`TALK_SIMILAR`)을 `talk_embeddings`에서 찾는다 (`memory_store.search_talk`). 찾기 전에 묶음 파일을 DB에 맞춰 넣으므로, 9단계가 DB 없이 돌았던 편지도 여기서 따라 들어간다.
+3. 합쳐서 많아야 10장(`TALK_LIMIT`). 기억 DB가 없으면 2 대신 바로 앞 편지의 카드를 넘긴다 (대역).
+
+대화 카드는 묶음 안에서만 찾는다. 다른 묶음, 다른 가족의 편지는 섞이지 않는다. 대화 카드에는 날짜 거르기가 없다: 주고받은 편지는 모두 부모가 이미 받은 편지이기 때문이다.
+
 ---
 
 ## 7. 쓰는 법
@@ -309,11 +334,13 @@ ORDER BY e.embedding <=> :편지_벡터 LIMIT 20
    ..\.venv\Scripts\python.exe memory_store.py status
    ```
    ```
-   시대 자료: 사건 39개, 말 60개, 또래 말 25개   (임베딩 모델 BAAI/bge-m3)
+   시대 자료: 사건 119개, 말 60개, 또래 말 47개, 노래와 방송 669개   (임베딩 모델 BAAI/bge-m3)
    p01 박선영(엄마), 민지: 카드 8장 (임베딩 8), 스냅샷 0, ...  [파일과 같음]
    p02 김미정(엄마), 서연: 카드 85장 (임베딩 85), 스냅샷 16, 사람 11, 돌아본 생각 7, 원문 1  [파일과 같음]
    p03 이순영(엄마), 지훈: 카드 86장 (임베딩 86), 스냅샷 16, 사람 12, 돌아본 생각 7, 원문 1  [파일과 같음]
+   주고받은 편지: 묶음 2개, 편지 5번, 대화 카드 31장
    ```
+   (위 숫자는 예시다. 마지막 줄은 `out/threads/`에 쌓인 편지 묶음에 따라 다르다.)
 
 그다음부터는 Docker Desktop만 켜면 DB도 같이 켜진다 (`restart: unless-stopped`). simulate, studio, run_engine은 `.env`의 주소를 보고 알아서 기억 DB를 쓴다.
 
@@ -323,6 +350,8 @@ ORDER BY e.embedding <=> :편지_벡터 LIMIT 20
 ..\.venv\Scripts\python.exe memory_store.py sync          # 모든 가족 (바뀐 카드만 다시 임베딩)
 ..\.venv\Scripts\python.exe memory_store.py sync p03      # 한 가족만
 ```
+
+`sync`는 `out/threads/`의 편지 묶음도 모두 넣고, 파일에서 지운 묶음은 DB에서도 지운다. 편지 묶음은 9단계가 편지마다 바로 넣으므로 따로 sync할 필요는 없다. 묶음을 지울 때는 `python letter_thread.py reset <묶음>`을 쓰면 파일과 DB 사본이 같이 지워진다.
 
 `sync`를 잊으면 3단계가 엉뚱한 카드를 주는 대신 **"sync를 먼저 한다"** 고 멈춘다. 실행 폴더에 든 가족 사본(`family.json`)의 카드와 DB의 카드 지문(`cards_hash`)이 다르면 멈추는 것이다. 재료를 고쳤다면 sync 뒤에 **새 실행**을 만든다.
 
@@ -342,6 +371,8 @@ docker exec -it inkback-memory-db psql -U inkback -d memory
 SELECT occurred_on, date_precision, card_id, event FROM card_timeline WHERE family_id = 'p03' LIMIT 20;
 SELECT age, as_of, title FROM age_snapshots WHERE family_id = 'p02' ORDER BY age;
 SELECT name, first_met, roles FROM people WHERE family_id = 'p02' AND person_id = 'taeho';
+SELECT n, sent_on, as_of, left(letter, 40) FROM letter_exchanges WHERE thread = 'p02' ORDER BY n;
+SELECT card_id, who, kind, open, text FROM talk_cards WHERE thread = 'p02' ORDER BY n, card_id;
 \q
 ```
 
@@ -376,7 +407,8 @@ docker compose down -v    # 데이터까지 지운다. 다시 up, sync 하면 �
 | 파일 | 지키는 것 |
 |---|---|
 | `tests/test_memory_data.py` | 두 데모 페르소나: 카드와 돌아본 생각이 원문을 그대로 가리키는가, 시대 id와 사람이 맞는가, 20~35살 스냅샷, 그날보다 늦게 생긴 말이 없는가, 데모 장면 셋(26살 이순영은 IMF를 모른다, 27살 김미정은 인천공항과 폐업을 모른다, 23살 김미정은 태호 씨를 모른다), 관계가 날짜에 따라 바뀌는가 |
-| `tests/test_memory_store.py` | DB 없이: 임베딩 글, 카드 지문, 주소가 없으면 대역으로. DB가 있으면: 넣기, 답장 시점 거르기, 바뀐 카드만 다시 임베딩, 파일과 다르면 멈추기 |
+| `tests/test_memory_store.py` | DB 없이: 임베딩 글, 카드 지문, 주소가 없으면 대역으로. DB가 있으면: 넣기, 답장 시점 거르기, 바뀐 카드만 다시 임베딩, 파일과 다르면 멈추기, 대화 카드 찾기와 묶음 지우기 |
+| `tests/test_step3_...`, `tests/test_letter_thread.py`, `tests/test_step9_...` | 열린 대화 카드 먼저, 묶음 파일에 차례로 쌓기, 카드 번호 다시 매기기, 다른 가족 막기, 대화 카드 뽑기와 닫기 |
 | `tests/test_step2_...`, `tests/test_step3_...` | 답장 시점 정하기, 대역과 진짜 검색 |
 | `tests/test_answer_moment.py` | 시대 자료와 사람을 답장 시점으로 거르기 (1년 사이의 뉴스, 흔한 것과 드문 것, 그때 없던 말, 아직 만나지 않은 사람) |
 | `tests/test_step4_...`, `tests/test_step6_...` | 지시서 v2(와 같은 블록을 쓰는 v3, v4)에 그날의 사실만 들어가는가, 근거 검증이 짚은 문장만 고치는가 |
@@ -384,7 +416,7 @@ docker compose down -v    # 데이터까지 지운다. 다시 up, sync 하면 �
 `memorydb` 표시가 붙은 테스트는 기억 DB가 켜져 있을 때만 돈다. 진짜 표(`public`)는 건드리지 않고 테스트마다 임시 스키마를 만들었다가 지운다. 임베딩은 내려받기 없는 가짜(글자 두 개씩 해시, `HashEmbedder`)를 쓴다. DB가 꺼져 있으면 건너뛴다.
 
 ```powershell
-..\.venv\Scripts\python.exe -m pytest tests -q                    # 전부 (DB가 꺼져 있으면 7개 건너뜀)
+..\.venv\Scripts\python.exe -m pytest tests -q                    # 전부 (DB가 꺼져 있으면 8개 건너뜀)
 ..\.venv\Scripts\python.exe -m pytest tests -q -m "not memorydb"  # DB 없이 도는 것만
 ```
 
@@ -394,11 +426,16 @@ docker compose down -v    # 데이터까지 지운다. 다시 up, sync 하면 �
 
 2026-12-05에 DB에 담은 것이 답장에 드러나도록 이어 붙였다.
 
-- **4단계 지시서 v2~v4** (`prompting/reply_v2.txt`, 같은 블록을 부품으로 나누고 위로하는 법을 더한 `prompting/reply_v3.txt`, 그리고 그 무렵 또래 말과 편지글로 쓰는 법을 더한 기본 `prompting/reply_v4.txt`. v4는 스냅샷의 "편지를 쓰는 곳"을 편지 첫머리 근처에 꼭 한 번 보여 주게 한다): 그날의 스냅샷(사는 곳, 하는 일, 곁의 사람들, 살림, 마음에 걸린 것, 버티게 하는 것, 요즘 하루, 요즘 듣는 노래, 편지를 쓰는 곳), 그날 아는 사람과 그날의 관계, 그 나이의 성격과 말버릇과 문체, 자녀가 어디쯤 있나(태어나기 전, 배 속, 갓 태어남, 자라는 중), 그 무렵 세상, 날짜와 "얼마 전"이 붙은 기억 카드. 서명("1997년, 스물여섯의 순영이가")은 지시문에 넣지 않고 7단계가 이름으로 붙인다 (v4의 부모는 자녀인 줄 모르므로 "엄마가"로 서명하지 않는다. voice_profiles의 signature 칸은 지금 7단계가 쓰지 않는다).
+- **4단계 지시서 v2~v4** (`prompting/reply_v2.txt`, 같은 블록을 부품으로 나누고 위로하는 법을 더한 `prompting/reply_v3.txt`, 그리고 그 무렵 또래 말과 편지글로 쓰는 법을 더한 기본 `prompting/reply_v4.txt`. v4는 스냅샷의 "편지를 쓰는 곳"을 편지 첫머리 근처에 꼭 한 번 보여 주게 한다): 그날의 스냅샷(사는 곳, 하는 일, 곁의 사람들, 살림, 마음에 걸린 것, 버티게 하는 것, 요즘 하루, 요즘 듣는 노래, 편지를 쓰는 곳), 그날 아는 사람과 그날의 관계, 그 나이의 성격과 말버릇과 문체, 자녀가 어디쯤 있나(태어나기 전, 배 속, 갓 태어남, 자라는 중), 그 무렵 세상, 날짜와 "얼마 전"이 붙은 기억 카드. 서명("1997년, 스물여섯의 순영이가")은 지시문에 넣지 않고 8단계 손글씨 렌더가 이름으로 붙인다 (v4, v5의 부모는 자녀인 줄 모르므로 "엄마가"로 서명하지 않는다. voice_profiles의 signature 칸은 지금 8단계가 쓰지 않는다).
+- **4단계 지시서 v5** (기본, `prompting/reply_v5.txt`, 2026-12-09): v4에 더해 그 무렵 노래와 방송(`era_culture`), 같은 묶음으로 주고받은 편지와 3단계가 고른 대화 카드(`letter_exchanges`, `talk_cards`), 가끔 동봉할 사진을 넣는다. 첫 편지는 크게 놀라며 연다.
+- **9단계 편지 기억**: 주고받은 편지를 묶음 파일에 쌓고, 가벼운 Claude로 대화 카드를 뽑아 DB에도 넣는다 (`memory_store.remember`). DB가 꺼져 있어도 파일에는 쌓이고, 다음 3단계가 DB에 따라 넣는다.
 - **6단계 근거 검증**: 코드가 먼저 그때 없던 말과 아직 모르는 사람을 찾고, 가벼운 Claude(Haiku)가 지시문만 근거 삼아 근거 없는 사실과 앞날을 아는 말을 찾는다. 짚은 문장만 바꾸고, 무엇을 왜 고쳤는지 `reply.json`에 남긴다.
 - **자동 점검**: 그때 없던 말, 아직 모르는 사람의 이름, 6단계가 고치지 못한 경고까지 본다.
 
 아직 안 한 것:
 
-- **진짜 Claude로 비교**: 같은 편지(s06~s10)를 지시서 v3와 v4(편지글로 쓰는 법, 또래 말)로, 필요하면 v2와도 돌려 답장을 나란히 읽고, 6단계가 잡은 것을 사람이 확인한다.
+- **진짜 Claude로 비교**: 같은 편지(s06~s10)를 지시서 v3와 v4(편지글로 쓰는 법, 또래 말)로, 필요하면 v2와도 돌려 답장을 나란히 읽고, 6단계가 잡은 것을 사람이 확인한다. v5는 한 묶음으로 몇 통을 이어 보내, 대화 카드가 다음 답장에 자연스럽게 이어지는지 본다.
+- **기억 DB가 켜진 채로 대화 카드 확인**: 대화 카드를 넣고 찾는 테스트(`test_talk_cards_are_found_and_forgotten`)는 DB가 꺼진 컴퓨터에서는 건너뛰므로, Docker를 켜고 한 번 돌려 본다.
+- **그 시절 또래 은어**: `era_speech.json`의 1980년대는 텔레비전 코미디와 광고의 유행어뿐이고, 날짜도 그때 신문이 아니라 회고 기사와 위키백과의 방송 기간으로 잡았다. 학교나 미팅에서 쓰던 또래 은어를 그때 신문 기사에서 날짜와 함께 찾아 더한다.
+- **알려진 빈틈**: 예전 실행(묶음의 마지막 편지가 아닌 것)의 9단계를 다시 돌리면, 그 뒤 편지가 닫은 카드가 다시 열릴 수 있다. 9단계는 마지막 편지에서만 다시 돌린다.
 - **진짜 전처리**: 원문을 카드, 사람, 스냅샷으로 나누는 일을 Claude로. 이번 두 페르소나가 정답 예시다. 사람의 `names`와 시대 말의 `plain`도 이때 같이 채운다.

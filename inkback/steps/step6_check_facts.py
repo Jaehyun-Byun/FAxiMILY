@@ -74,6 +74,8 @@ def run(run_dir: Path) -> Path:
     reply = apply(draft, verdict, given=[card.id for card in memories.top_k], address=family.voice.address)
     left = find_problems(reply.body + "\n" + reply.ps, family, persona)
     reply.warnings += [f"고친 뒤에도 남음: {problem}" for problem in left]
+    if reply.photo_scene or reply.photo_caption:  # 사진 칸(v5)은 고치지 않고, 그때 없던 말과 모르는 사람만 경고로 남긴다
+        reply.warnings += [f"사진 칸: {problem}" for problem in find_problems(reply.photo_scene + "\n" + reply.photo_caption, family, persona)]
     return run_folder.write(run_dir, OUTPUT, reply)
 
 
@@ -124,6 +126,8 @@ def apply(draft: data_shapes.Draft, verdict: data_shapes.Verdict, *, given: list
     return data_shapes.Reply(
         body=body,
         ps=ps,
+        photo_caption=draft.photo_caption,  # 사진 칸은 검증하지 않고 그대로 넘긴다 (7단계 사진 부록이 쓴다)
+        photo_scene=draft.photo_scene,
         cited=[card_id for card_id in dict.fromkeys(cited) if card_id in given],
         removed=[fix.before for fix in fixes if not fix.after],
         fixes=fixes,

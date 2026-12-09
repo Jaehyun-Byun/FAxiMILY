@@ -1,10 +1,10 @@
-# (2026-11-29) @Jaehyun-Byun 답장 생성 엔진의 7단계 모듈을 순서대로 모아 둔 패키지입니다. 단계 하나가 파일 하나이고, 모두 아래 약속을 지킵니다.
+# (2026-11-29) @Jaehyun-Byun 답장 생성 엔진의 단계 모듈(지금 9단계)을 순서대로 모아 둔 패키지입니다. 단계 하나가 파일 하나이고, 모두 아래 약속을 지킵니다.
 
 """
 단계 약속
 
 모든 단계 파일은 아래 이름을 갖는다. studio, run_engine, 테스트는 이 이름만 보고 단계를 다룬다.
-  STEP     몇 번째 단계인가 (1~7)
+  STEP     몇 번째 단계인가 (1~9)
   NAME     화면에 보이는 이름
   DOES     하는 일 한 줄
   TOOL     쓰는 도구
@@ -32,7 +32,9 @@ from steps import (
     step4_build_prompt,
     step5_write_reply,
     step6_check_facts,
-    step7_render_handwriting,
+    step7_attach_photo,
+    step8_render_handwriting,
+    step9_remember_letters,
 )
 
 ALL_STEPS = [
@@ -42,7 +44,9 @@ ALL_STEPS = [
     step4_build_prompt,
     step5_write_reply,
     step6_check_facts,
-    step7_render_handwriting,
+    step7_attach_photo,
+    step8_render_handwriting,
+    step9_remember_letters,
 ]
 
 

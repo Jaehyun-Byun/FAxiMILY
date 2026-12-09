@@ -109,13 +109,13 @@ def render(text: str, *, font_path: str | Path | None = None) -> Image.Image:
 
 
 def _read_composed_text(run_dir: Path) -> str:
-    """reply.md가 있으면 그대로 읽고, 없으면 7단계 compose()로 편지 모양 글을 만든다."""
+    """reply.md가 있으면 그대로 읽고, 없으면 8단계 compose()로 편지 모양 글을 만든다."""
     reply_md = Path(run_dir) / "reply.md"
     if reply_md.is_file():
         return reply_md.read_text(encoding="utf-8")
-    from steps import step7_render_handwriting
+    from steps import step8_render_handwriting
 
-    return step7_render_handwriting.compose(Path(run_dir))
+    return step8_render_handwriting.compose(Path(run_dir))
 
 
 def _draw_paper(draw: ImageDraw.ImageDraw, page_height: int) -> None:

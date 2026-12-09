@@ -1,4 +1,10 @@
-"""API 서버가 표준 입력으로 받은 편지를 Inkback 엔진에 넣는 작은 진입점입니다."""
+"""API 서버가 표준 입력으로 받은 편지를 Inkback 엔진에 넣는 작은 진입점입니다.
+
+(2026-12-08 @Jaehyun-Byun) 같은 가족의 팩스는 하나의 편지 묶음(thread)으로 이어진다: 묶음 이름은 가족 id다
+(가짜 모드면 "<가족>_가짜"). payload에 "thread"를 주면 그 이름을 쓰고, 빈 글자("")를 주면 쌓지 않는 한 번짜리 편지다.
+"photo"(auto, always, never)를 주면 그 시절 사진을 붙일지 정한다 (없으면 .env의 INKBACK_PHOTO).
+결과 JSON에는 thread, letter_no(묶음에서 몇 번째 편지인가), 사진을 붙였으면 photo_file(photo.jpg)이 더 붙는다.
+"""
 
 import json
 import sys
@@ -6,9 +12,11 @@ from pathlib import Path
 
 import config
 import data_shapes
+import letter_thread
 import materials_loader
 import run_engine
 import run_folder
+from steps import step9_remember_letters
 
 
 def main() -> int:
@@ -36,11 +44,17 @@ def main() -> int:
             pass
 
     family = materials_loader.load_family(family_id)
+    fake = False if require_real_api else (not config.has_api_key())
+    settings = {"fake": fake}
+    if payload.get("photo"):
+        settings["photo"] = str(payload["photo"])
+    thread = str(payload.get("thread") or "") if "thread" in payload else letter_thread.default_name(family_id, fake)
     request = data_shapes.Request(
         family_id=family_id,
         child_age=child_age,
         source="fax",
-        settings=data_shapes.Settings(fake=False if require_real_api else (not config.has_api_key())),
+        settings=data_shapes.Settings(**settings),
+        thread=thread,
     )
     if input_fax_path is not None:
         run_dir = run_folder.create(request, family, fax=(input_fax_path.name, input_fax_path.read_bytes()))
@@ -60,9 +74,15 @@ def main() -> int:
         )
 
     results = run_engine.run(run_dir, report=on_step)
-    failed = next((result for _, result in results if result.status != "done"), None)
+    failed = next(((step, result) for step, result in results if result.status != "done"), None)
+    remembered = failed is None
     if failed is not None:
-        raise RuntimeError(failed.message)
+        failed_step, failed_result = failed
+        if failed_step.STEP != step9_remember_letters.STEP:
+            raise RuntimeError(failed_result.message)
+        # 9단계 편지 기억만 실패했으면 답장은 다 만들어졌으니 보낸다. 묶음에 쌓지 못한 것만 알린다 (서버 기록용)
+        why = (failed_result.message.strip().splitlines() or ["까닭이 적히지 않았다"])[-1]
+        print(f"편지 기억(9단계)을 하지 못했다: {why}", file=sys.stderr)
 
     reply = run_folder.read(run_dir, "reply.json")
     image_path = run_dir / "reply.jpg"
@@ -71,18 +91,25 @@ def main() -> int:
         raise RuntimeError("답장 이미지를 만들지 못했습니다.")
     if not output_fax_path.is_file():
         raise RuntimeError("팩스 전용 문서를 만들지 못했습니다.")
-    print(
-        json.dumps(
-            {
-                "run_id": run_dir.name,
-                "content": reply.body,
-                "image_file": image_path.name,
-                "fax_file": output_fax_path.name,
-                "fake": request.settings.fake,
-            },
-            ensure_ascii=True,
-        )
-    )
+    if remembered:
+        talk = run_folder.read(run_dir, "talk.json")
+        thread, letter_no = talk.thread, talk.exchange.n
+    else:
+        thread, letter_no = request.thread, len(run_folder.read(run_dir, "history.json").exchanges) + 1
+    result = {
+        "run_id": run_dir.name,
+        "content": reply.body,
+        "image_file": image_path.name,
+        "fax_file": output_fax_path.name,
+        "fake": request.settings.fake,
+        "thread": thread,  # 빈 글자면 쌓지 않는 한 번짜리 편지
+        "letter_no": letter_no,  # 이 묶음에서 몇 번째 편지인가 (1이면 처음 받은 편지)
+        "remembered": remembered,  # False면 답장은 나왔지만 편지 묶음에 쌓지 못했다
+    }
+    photo = run_folder.read(run_dir, "photo.json")
+    if photo.wanted and photo.file and (run_dir / photo.file).is_file():
+        result["photo_file"] = photo.file  # 답장 그림(reply.jpg)과 팩스 파일에는 이미 들어 있다. 따로 보여 주고 싶을 때만 쓴다
+    print(json.dumps(result, ensure_ascii=True))
     return 0
 
 

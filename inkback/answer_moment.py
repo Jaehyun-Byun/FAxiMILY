@@ -12,7 +12,8 @@ date_text(day, 정밀도)            "1997년 9월 9일", "1997년 가을"처럼
 ago(day, 정밀도, 기준일)           기준일에서 본 그 일: "6일 전", "4개월 전", "작년"
 news(day)                        그날까지 1년 사이의 시대 사건 (그 무렵 뉴스)
 things(day)                      그날 전 10년 사이에 흔해진 것과, 있지만 아직 드문 것
-speech(day)                      그날 전 5년 사이에 또래가 쓰던 말 (유행어, PC통신 말, 삐삐 숫자, 이모티콘)
+speech(day)                      그날 전 5년 사이에 또래가 쓰던 말 (유행어, PC통신 말, 인터넷 말, 삐삐 숫자, 이모티콘)
+culture(day)                     그날의 노래(가요 순위 1위), 라디오와 진행자, 텔레비전, 영화, 유행한 물건과 장소
 instead_at(term, day)            그 말 대신 그때 쓰던 것 가운데 그날 있던 것
 late_words(text, day)            글에 나오는 말 가운데 그날 아직 없던 말
 unknown_names(text, family, day)  글에 나오는 사람 이름 가운데 그날 아직 만나지 않은 사람
@@ -30,6 +31,10 @@ import materials_loader
 NEWS_DAYS = 365  # 그 무렵 뉴스: 답장 시점까지 1년 사이의 사건
 RECENT_DAYS = 3652  # 요즘 흔한 것: 답장 시점 전 10년 사이에 흔해진 것
 SPEECH_DAYS = 1826  # 그 무렵 또래 말: 답장 시점 전 5년 사이에 쓰였다고 확인된 말
+# 그 무렵 노래와 방송 (지시서 v5): 끝이 없는 것은 시작하고 며칠까지 넣나
+SPANS = {"노래": 365, "영화": 365, "만화": 730}  # 1위를 한 지 1년, 개봉한 지 1년, 처음 방송하고 2년
+AFTER_END_DAYS = 183  # 드라마와 예능은 끝나고 반년까지 이야기한다
+CULTURE_LIMITS = {"노래": 8, "라디오": 5, "텔레비전": 6, "영화": 4, "물건": 6}  # 지시문에 넣는 최대 개수
 SEASONS = {1: "겨울", 2: "겨울", 3: "봄", 4: "봄", 5: "봄", 6: "여름", 7: "여름", 8: "여름", 9: "가을", 10: "가을", 11: "가을", 12: "겨울"}
 
 
@@ -128,6 +133,65 @@ def speech(day: date) -> list[data_shapes.EraSpeech]:
         for item in materials_loader.load_era_speech()
         if 0 <= (day - item.since).days <= SPEECH_DAYS and (item.until is None or day < item.until)
     ]
+
+
+@dataclass
+class Culture:
+    """그날 부모 둘레에서 들리고 보이던 것 (Data_era/era_songs.json, era_culture.json에서 고른 것)."""
+
+    songs: list[data_shapes.EraCulture]  # 1년 사이에 가요 순위 1위를 한 노래 (가장 최근 넷과, 나머지에서 오래 1위를 한 넷)
+    radio: list[data_shapes.EraCulture]  # 그날 방송 중인 라디오 (프로그램마다 그날의 진행자 하나)
+    tv: list[data_shapes.EraCulture]  # 방송 중이거나 끝난 지 반년 안인 드라마, 예능, 만화
+    films: list[data_shapes.EraCulture]  # 1년 사이에 개봉한 영화
+    things: list[data_shapes.EraCulture]  # 10년 사이에 나와 아직 있는 물건, 장소, 서비스, 놀이
+
+    def __bool__(self) -> bool:
+        return any((self.songs, self.radio, self.tv, self.films, self.things))
+
+
+def culture(day: date) -> Culture:
+    """그날의 노래와 방송. 종류마다 고르는 규칙이 다르고, 많으면 중요한 것부터 몇 개만 고른다 (CULTURE_LIMITS).
+
+    그날 뒤에 시작한 것은 넣지 않는다. 1995년 3월 20일에는 3월 15일에 처음 1위를 한 "잘못된 만남"이 들어가고,
+    1995년 4월 26일에 1위를 한 "날개 잃은 천사"는 들어가지 않는다.
+    """
+    items = materials_loader.load_era_culture()
+    age = {id(item): (day - item.since).days for item in items}
+
+    def recent(kinds: tuple[str, ...], days: int) -> list[data_shapes.EraCulture]:
+        return [item for item in items if item.kind in kinds and item.until is None and 0 <= age[id(item)] <= days]
+
+    def on_air(kinds: tuple[str, ...], grace: int) -> list[data_shapes.EraCulture]:
+        """since~until(끝나고 grace일까지)에 그날이 드는 것. until이 없으면 아직 이어진다."""
+        return [
+            item
+            for item in items
+            if item.kind in kinds and age[id(item)] >= 0 and (item.until is None or (day - item.until).days <= grace)
+            and not (item.until is None and item.kind in SPANS)
+        ]
+
+    radio: dict[str, data_shapes.EraCulture] = {}
+    for item in on_air(("라디오",), 0):
+        if item.name not in radio or item.since > radio[item.name].since:
+            radio[item.name] = item  # 진행자가 바뀌면 그날 가장 늦게 시작한 진행자
+    tv = on_air(("드라마", "예능", "만화"), AFTER_END_DAYS) + recent(("만화",), SPANS["만화"])
+    things = [item for item in on_air(("물건", "장소", "서비스", "놀이"), 0) if age[id(item)] <= RECENT_DAYS]
+    songs = recent(("노래",), SPANS["노래"])
+    newest = sorted(songs, key=lambda item: item.since, reverse=True)[: CULTURE_LIMITS["노래"] // 2]  # 지금 1위 언저리
+    rest = [item for item in songs if item not in newest]
+    return Culture(
+        songs=sorted(newest + _pick(rest, CULTURE_LIMITS["노래"] - len(newest)), key=lambda item: item.since),
+        radio=_pick(list(radio.values()), CULTURE_LIMITS["라디오"]),
+        tv=_pick(tv, CULTURE_LIMITS["텔레비전"]),
+        films=_pick(recent(("영화",), SPANS["영화"]), CULTURE_LIMITS["영화"], by_date=True),
+        things=_pick(things, CULTURE_LIMITS["물건"]),
+    )
+
+
+def _pick(items: list[data_shapes.EraCulture], limit: int, by_date: bool = False) -> list[data_shapes.EraCulture]:
+    """중요한 것, 그다음 최근 것부터 limit개. by_date면 고른 것을 날짜 순으로 다시 놓는다."""
+    chosen = sorted(items, key=lambda item: (item.importance, item.since), reverse=True)[:limit]
+    return sorted(chosen, key=lambda item: item.since) if by_date else chosen
 
 
 def instead_at(term: data_shapes.EraTerm, day: date, terms: list[data_shapes.EraTerm] | None = None) -> list[str]:

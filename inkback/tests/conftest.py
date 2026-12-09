@@ -22,7 +22,7 @@ import data_shapes  # noqa: E402
 MEMORY_DB = os.getenv("INKBACK_MEMORY_DB", "")
 
 # .env에 무엇이 있든 테스트는 같은 설정으로 돈다
-SETTINGS = data_shapes.Settings(reply_prompt="reply_v1.txt", effort="high")
+SETTINGS = data_shapes.Settings(reply_prompt="reply_v1.txt", effort="high", photo="auto")
 FAKE = SETTINGS.model_copy(update={"fake": True})  # 가짜 모드: Claude 대신 단계의 예시 답
 LETTER_TEXT = "엄마, 나 요즘 취업 때문에 잠이 안 와."
 CARD = {"id": "m_017", "age": 25, "event": "은행 원서 6번 탈락", "feeling": "막막함"}
@@ -56,8 +56,20 @@ def pytest_configure(config):
 
 @pytest.fixture(autouse=True)
 def no_real_api_key(monkeypatch):
-    """어떤 테스트도 진짜 API를 부르지 않게 .env의 키를 뺀다. 가짜 Claude가 필요하면 fake_claude를 쓴다."""
+    """어떤 테스트도 진짜 API를 부르지 않게 .env의 키를 뺀다. 가짜 Claude가 필요하면 fake_claude를 쓴다.
+
+    이미지 모델 키(GEMINI_API_KEY)도 뺀다: 7단계 사진 부록은 테스트에서 늘 대역(사진 자리)이 돈다 (그림 한 장에 돈이 든다).
+    """
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def threads_dir(tmp_path, monkeypatch):
+    """편지 묶음이 out/threads 대신 임시 폴더에 쌓이게 한다 (진짜 묶음을 건드리지 않는다). 사진은 3통에 한 번꼴로 맞춘다."""
+    monkeypatch.setattr(config, "THREADS_DIR", tmp_path / "threads")
+    monkeypatch.setattr(config, "PHOTO_EVERY", 3)
+    return tmp_path / "threads"
 
 
 @pytest.fixture(autouse=True)
@@ -162,10 +174,11 @@ def new_run(runs_dir):
     """주문서, 가족 사본, 글 편지를 넣은 새 실행 폴더를 만드는 함수.
 
     new_run(child_age=30, death_age=58)  주문서의 자녀 나이, 가족의 떠난 나이처럼 칸을 바꿔 부른다
+    new_run(thread="t01", sent_on=date(2026, 12, 11))  편지 묶음으로 이어 보내기 (보낸 날을 바꿔 가며)
     """
 
-    def make(*, child_age=25, letter_text=LETTER_TEXT, settings=SETTINGS, **family_changes):
-        request = make_request(child_age=child_age, settings=settings)
+    def make(*, child_age=25, letter_text=LETTER_TEXT, settings=SETTINGS, thread="", sent_on=date(2026, 12, 4), **family_changes):
+        request = make_request(child_age=child_age, settings=settings, thread=thread, sent_on=sent_on)
         return run_folder.create(request, make_family(**family_changes), letter_text=letter_text)
 
     return make

@@ -1,0 +1,119 @@
+# (2026-11-29) @Jaehyun-Byun 8단계 손글씨 렌더: 답장을 그 시절 편지지에 쓴 손글씨 그림과 팩스 파일로 만든다. 2026-12-08에 7단계에서 8단계로 옮기고(앞에 사진 부록이 들어왔다), 대역 대신 시대별 편지지 렌더(letter_paper.py)를 붙였습니다. 2026-12-09에 동봉한 사진을 편지 뒤에 따로 붙이지 않고 편지지 위 글 사이에 테이프로 붙이도록 바꿨습니다.
+
+"""
+8. 손글씨 렌더
+
+하는 일: 답장을 그 시절 편지지에 쓴 손글씨 그림과 팩스 파일로 만든다
+도구:    Pillow + 손글씨 글꼴 (letter_paper.py: 1980년대, 1990년대, 2000년대 편지지와 펜과 글씨체)
+받는 것: 실행 폴더의 family.json (부모 이름), persona.json (그해, 그 나이, 답장 시점),
+         reply.json (본문, P.S., 사진 장면 photo_scene, 사진 밑 글 photo_caption),
+         photo.json (동봉한 사진. 7단계가 그렸으면 photo.jpg도 읽는다)
+서명:    "1996년, 스물둘의 미정이가"처럼 그해, 그 나이, 부모 이름으로 쓴다. 지시서 v4부터 부모는 편지를 쓴 사람이
+         자기 자녀인 줄 모르므로 "엄마가"로 서명하지 않는다 (2026-12-05에 바꿨다. 그 전에는 "스물둘의 엄마가")
+사진:    photo.jpg가 있으면 편지지 위 글 사이에 테이프로 붙인다. 사진 장면과 가장 닮은 문단의 첫 줄 옆, 글 칸 오른쪽에
+         붙고, 그 옆 줄은 사진 왼쪽까지만 쓴다. 사진 밑 줄에는 photo_caption을 적는다 (letter_paper.py의 "동봉한 사진").
+         2026-12-09 전에는 편지 뒤에 사진을 따로 한 장으로 크게 붙였다
+만드는 것: 실행 폴더의 reply.jpg (편지지 여러 장을 위아래로 이은 그림)
+          그리고 reply.md (편지 모양 글), fax_out.tiff (팩스로 보낼 흑백 페이지. 사진은 같은 자리에 점으로 찍힌다)
+
+편지지는 답장을 쓰는 해(persona.year)로 고른다: 1990년 전은 1980년대 편지지, 1990년대는 줄 노트, 2000년부터는 2000년대 편지지.
+날짜는 답장 시점(as_of)이 있을 때만 쓴다 (1980년대와 2000년대는 서명 위, 1990년대 노트는 맨 위 Date. 칸).
+같은 실행 폴더는 늘 같은 그림이 나온다 (글자 흔들림을 실행 이름으로 정한다).
+
+compose()는 편지의 순서(본문, 서명, P.S.)를 정한다. reply.md, simulate, studio가 같이 쓰고, 그림도 이 순서를 따른다.
+"""
+
+from pathlib import Path
+
+from PIL import Image
+
+import data_shapes
+import fax_tiff
+import letter_paper
+import reply_jpg
+import run_folder
+
+STEP = 8
+NAME = "손글씨 렌더"
+DOES = "답장을 그 시절 편지지에 쓴 손글씨 그림과 팩스 파일로 만든다"
+TOOL = "Pillow + 손글씨 글꼴"
+INPUTS = ("family.json", "persona.json", "reply.json", "photo.json")
+OUTPUT = reply_jpg.FILENAME  # reply.jpg
+PHASE = 5  # 개발 몇 단계에서 만드는지
+
+# 아직 없는 단계를 대신할 결과 예시 (studio의 "예시로 채우기")
+EXAMPLE = None  # 이미지 결과라 예시 텍스트가 없다
+
+# 나이를 우리말 수로 쓴다: 25 -> 스물다섯
+_TENS = ("", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔")
+_ONES = ("", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉")
+
+
+def run(run_dir: Path) -> Path:
+    """INPUTS를 읽어 OUTPUT을 만들고 그 경로를 돌려준다."""
+    family = run_folder.read(run_dir, "family.json")
+    persona = run_folder.read(run_dir, "persona.json")
+    reply = run_folder.read(run_dir, "reply.json")
+    photo = run_folder.read(run_dir, "photo.json")
+    run_folder.write(run_dir, "reply.md", compose(run_dir) + "\n")
+
+    paper = letter_paper.paper_for(persona.year)
+    picture = enclosed_photo(run_dir, photo)
+    snapshot = None
+    if picture is not None:
+        snapshot = letter_paper.Snapshot(picture, caption=photo.caption.strip(), scene=reply.photo_scene.strip())
+    letter = letter_paper.Letter(
+        body=reply.body.strip(),
+        sign=signature(family, persona),
+        ps=f"P.S. {reply.ps.strip()}" if reply.ps.strip() else "",
+        date=letter_paper.date_text(persona.as_of, paper) if persona.as_of else "",
+        photo=snapshot,
+    )
+    seed = letter_paper.seed_of(run_dir.name)
+    path = run_dir / OUTPUT
+    letter_paper.stack(letter_paper.render(letter, paper, seed)).save(path, format="JPEG", quality=90)
+    fax_tiff.save_pages(run_dir, letter_paper.fax_pages(letter, paper, seed))
+    return path
+
+
+def enclosed_photo(run_dir: Path, photo: data_shapes.Photo) -> Image.Image | None:
+    """7단계가 그린 사진. 사진을 붙이지 않는 답장이거나 파일이 없으면 None ("예시로 채우기"의 photo.json은 파일이 없다)."""
+    if not (photo.wanted and photo.file and (run_dir / photo.file).is_file()):
+        return None
+    with Image.open(run_dir / photo.file) as image:
+        return image.convert("RGB")
+
+
+def compose(run_dir: Path) -> str:
+    """답장을 편지 모양 글로 놓는다: 본문, 서명("1990년, 스물다섯의 선영이가"), P.S."""
+    family = run_folder.read(run_dir, "family.json")
+    persona = run_folder.read(run_dir, "persona.json")
+    reply = run_folder.read(run_dir, "reply.json")
+    text = f"{reply.body.strip()}\n\n{signature(family, persona)}"
+    # 지시서 v4부터 P.S.를 쓰지 않는다 (2026-12-05). ps가 비어 있으면 서명으로 끝난다
+    return f"{text}\n\nP.S. {reply.ps.strip()}" if reply.ps.strip() else text
+
+
+def signature(family: data_shapes.Family, persona: data_shapes.Persona) -> str:
+    """서명: 그해, 그 나이(우리말 수), 성을 뗀 이름. "1990년, 스물다섯의 선영이가"."""
+    return f"{persona.year}년, {_korean_age(persona.parent_age)}의 {_signed_name(family.parent_name)}"
+
+
+def _korean_age(age: int) -> str:
+    """25 -> 스물다섯. 우리말 수가 없는 나이(100살 이상)는 숫자로 쓴다."""
+    if not 0 < age < 100:
+        return f"{age}살"
+    return _TENS[age // 10] + _ONES[age % 10]
+
+
+def _signed_name(full_name: str) -> str:
+    """친구 편지의 서명처럼 성을 떼고 부른다: 김미정 -> 미정이가, 이수지 -> 수지가.
+
+    세 글자 이름만 성(첫 글자)을 뗀다. 두 글자나 네 글자 이상은 성이 어디까지인지 몰라 그대로 쓴다.
+    받침이 있으면 "이가"(미정이가), 없으면 "가"(수지가). 한글이 아닌 이름은 "가"만 붙인다.
+    """
+    name = full_name.strip()
+    given = name[1:] if len(name) == 3 else name
+    last = given[-1]
+    has_final = "가" <= last <= "힣" and (ord(last) - ord("가")) % 28 > 0
+    return given + ("이가" if has_final else "가")

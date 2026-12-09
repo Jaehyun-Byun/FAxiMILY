@@ -127,3 +127,24 @@ def test_moment_tells_what_is_known_on_that_day(memorydb, dated_family):
     assert moment["snapshot"]["title"] == "지훈이를 낳고 엿새째"
     assert (moment["known_cards"], moment["unknown_cards"]) == (3, 2)
     assert [card["id"] for card in moment["latest_cards"]] == ["m_3", "m_2", "m_1"]
+
+
+@pytest.mark.memorydb
+def test_talk_cards_are_found_and_forgotten(memorydb, dated_family, threads_dir):
+    """주고받은 편지의 대화 카드 (지시서 v5): 3단계가 찾기 전에 묶음 파일(원본)을 DB에 맞춰 넣고, 이번 편지와 비슷한 카드를 점수와 함께 돌려준다.
+    다시 넣어도 바뀐 카드만 임베딩하고, 묶음을 지우면(letter_thread.py reset) DB 사본도 사라진다."""
+    memorydb.sync(**QUIET)  # 표를 만든다
+    cards = [
+        data_shapes.TalkCard(id="t01_1", n=1, who="child", kind="사실", text="지훈은 다음 주 화요일에 면접을 본다"),
+        data_shapes.TalkCard(id="t01_2", n=1, who="parent", kind="질문", text="은숙은 요즘 무슨 노래를 듣는지 물었다", open=True),
+    ]
+    exchange = data_shapes.Exchange(n=1, run_id="r1", sent_on=date(2026, 12, 4), parent_age=26, letter="편지", reply="답장", cards=cards)
+    history = data_shapes.History(thread="t09", family_id="t09", exchanges=[exchange])
+    found = memorydb.search_talk(history, "면접 잘 봤어", k=5)
+    assert sorted(item["id"] for item in found) == ["t01_1", "t01_2"]
+    assert all(isinstance(item["score"], float) for item in found)
+    assert memorydb.remember(history) == 0  # 이미 넣은 카드는 다시 임베딩하지 않는다
+    assert memorydb.search_talk(data_shapes.History(), "면접") == []  # 처음 받은 편지
+    memorydb.forget_thread("t09")
+    with memorydb.connect() as conn:
+        assert conn.execute("SELECT count(*) FROM talk_cards").fetchone()[0] == 0

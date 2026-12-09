@@ -1,13 +1,41 @@
 # (2026-12-04) @Jaehyun-Byun 3단계 기억 검색이 그 시절의 부모가 아는 카드만 넘기는지 확인하는 테스트입니다. 기억 DB가 없으면 대역이, 있으면 기억 DB 검색이 돕니다 (memorydb 표시가 붙은 테스트는 DB가 켜져 있을 때만).
 
+from datetime import date
+
 import pytest
 
+import data_shapes
 import materials_loader
 import run_folder
 from conftest import DATED_FAMILY, make_request
 from steps import step1_read_child_letter, step2_decide_parent_age, step3_search_memories
 
 BEFORE_SEARCH = (step1_read_child_letter, step2_decide_parent_age)
+
+
+def two_letters() -> data_shapes.History:
+    """두 번 주고받은 묶음. 편지마다 닫힌 카드 한 장과 열린 카드(부모의 물음) 한 장이 있다."""
+
+    def exchange(n):
+        cards = [
+            data_shapes.TalkCard(id=f"t0{n}_1", n=n, who="child", kind="사실", text=f"{n}번째 편지의 사실"),
+            data_shapes.TalkCard(id=f"t0{n}_2", n=n, who="parent", kind="질문", text=f"{n}번째 답장의 물음", open=True),
+        ]
+        return data_shapes.Exchange(n=n, sent_on=date(2026, 12, n), parent_age=25, letter="편지", reply="답장", cards=cards)
+
+    return data_shapes.History(thread="t01", family_id="t01", exchanges=[exchange(1), exchange(2)])
+
+
+def test_talk_cards_open_ones_first():
+    """이어지는 편지 (지시서 v5): 대화 카드는 아직 매듭짓지 못한 열린 카드가 먼저다.
+    기억 DB가 없으면 그다음은 바로 앞 편지의 카드, 있으면 이번 편지와 비슷한 카드(점수와 함께). 처음 받은 편지면 없다."""
+    talk, method = step3_search_memories.talk_cards(two_letters(), None)
+    assert [card.id for card in talk] == ["t01_2", "t02_2", "t02_1"]
+    assert method == "앞의 편지 2번에서 뽑은 카드 4장 중 열린 카드 2장과 바로 앞 편지의 카드"
+    talk, method = step3_search_memories.talk_cards(two_letters(), [{"id": "t01_1", "score": 0.91}, {"id": "없는카드", "score": 0.5}])
+    assert [(card.id, card.score) for card in talk] == [("t01_2", None), ("t02_2", None), ("t01_1", 0.91)]
+    assert method.endswith("이번 편지와 비슷한 카드 (기억 DB)")
+    assert step3_search_memories.talk_cards(data_shapes.History(), None) == ([], "")
 
 
 def card(card_id, age):

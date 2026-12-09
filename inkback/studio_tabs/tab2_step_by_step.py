@@ -1,10 +1,12 @@
-# (2026-11-29) @Jaehyun-Byun studio의 단계 보기 탭: 가족과 편지를 골라 실행을 만들고, 7단계를 하나씩 돌리며 결과 파일을 보고 고칠 수 있는 개발용 화면입니다.
+# (2026-11-29) @Jaehyun-Byun studio의 단계 보기 탭: 가족과 편지를 골라 실행을 만들고, 단계(지금 9단계)를 하나씩 돌리며 결과 파일을 보고 고칠 수 있는 개발용 화면입니다.
 
 """
 단계 보기 탭
 
 왼쪽    새 실행 만들기 (시험 편지, 직접 쓰기, 사진 올리기), 실행 기록 고르기
+        설정에서 지시서, 생각 깊이, 가짜 모드, 편지 묶음(비우면 한 번짜리 편지), 그 시절 사진 붙이기를 고른다
 가운데  주문서와 들어온 편지, 진행 상황, 단계마다 실행 버튼과 결과 (예시로 채우기, 고쳐 저장, 지우기)
+        7단계 사진 부록은 photo.jpg를, 8단계 손글씨 렌더는 reply.jpg와 팩스 파일(fax_out.tiff) 받기를 같이 보여 준다
 
 화면은 실행 폴더를 보여 주고 고칠 뿐이다. 단계 실행은 run_engine.py와 run_folder.py에 맡긴다.
 """
@@ -17,13 +19,17 @@ import streamlit as st
 import answer_moment
 import claude_api
 import config
+import fax_tiff
+import letter_thread
 import materials_loader
 import reply_jpg
 import run_engine
 import run_folder
 import data_shapes
 from steps import ALL_STEPS, is_stub
-from steps import step2_decide_parent_age
+from steps import step2_decide_parent_age, step7_attach_photo
+
+PHOTO_MODES = ["auto", "always", "never"]  # 그 시절 사진 붙이기: 가끔(몇 통에 한 번), 늘, 붙이지 않음
 
 TEXT_TYPES = {".json", ".txt", ".md"}
 IMAGE_TYPES = {".png", ".jpg", ".jpeg"}
@@ -92,15 +98,30 @@ def new_run_form() -> None:
             "생각 깊이", efforts, value=config.GENERATE_EFFORT if config.GENERATE_EFFORT in efforts else "high"
         )
         fake = st.toggle("가짜 모드 (Claude 대신 예시 답, 무료)", value=not config.has_api_key())
+        thread = st.text_input(
+            "편지 묶음",
+            placeholder=f"비우면 한 번짜리 편지 (예: {letter_thread.default_name(family.family_id, fake)})",
+            help="같은 이름으로 만든 실행은 앞의 편지를 이어 받고(지시서 v5), 9단계가 이번 편지도 묶음에 쌓는다",
+        ).strip()
+        photo_mode = st.selectbox(
+            "그 시절 사진 붙이기",
+            PHOTO_MODES,
+            index=PHOTO_MODES.index(config.PHOTO_MODE) if config.PHOTO_MODE in PHOTO_MODES else 0,
+            format_func={"auto": "가끔 (몇 통에 한 번)", "always": "늘", "never": "붙이지 않음"}.get,
+        )
 
     if not st.button("새 실행 만들기", type="primary", width="stretch"):
         return
     try:
-        settings = data_shapes.Settings(reply_prompt=reply_prompt, effort=effort, fake=fake)
+        settings = data_shapes.Settings(reply_prompt=reply_prompt, effort=effort, fake=fake, photo=photo_mode)
         if letter is not None:
-            run_dir = materials_loader.start_run(letter, child_age=child_age, settings=settings, photo=use_photo, source="studio")
+            run_dir = materials_loader.start_run(
+                letter, child_age=child_age, settings=settings, photo=use_photo, source="studio", thread=thread
+            )
         else:
-            request = data_shapes.Request(family_id=family.family_id, child_age=child_age, source="studio", settings=settings)
+            request = data_shapes.Request(
+                family_id=family.family_id, child_age=child_age, source="studio", settings=settings, thread=thread
+            )
             if source == "직접 쓰기":
                 run_dir = run_folder.create(request, family, letter_text=text)
             elif upload is None:
@@ -182,17 +203,22 @@ def show_result(step) -> None:
         return
     if out.suffix in IMAGE_TYPES:
         st.image(str(out), width="stretch")
+        if out.name == reply_jpg.FILENAME:  # 8단계 손글씨 렌더: 답장 그림과 팩스 파일 받기
+            st.download_button(
+                f"{out.name} 받기", out.read_bytes(), file_name=f"{run_dir.name}.jpg", mime="image/jpeg", key=f"dljpg{step.STEP}"
+            )
+            if (fax := run_dir / fax_tiff.FILENAME).is_file():
+                st.download_button(
+                    f"{fax.name} 받기 (팩스로 보낼 흑백 TIFF)",
+                    fax.read_bytes(),
+                    file_name=f"{run_dir.name}_{fax.name}",
+                    mime="image/tiff",
+                    key=f"dlfax{step.STEP}",
+                )
     elif out.suffix in TEXT_TYPES:
         edit_file(out, f"step{step.STEP}")
-        if step.STEP == 7 and (jpg := run_dir / reply_jpg.FILENAME).is_file():
-            st.image(str(jpg), caption=jpg.name, width="stretch")
-            st.download_button(
-                f"{jpg.name} 받기",
-                jpg.read_bytes(),
-                file_name=f"{run_dir.name}.jpg",
-                mime="image/jpeg",
-                key=f"dljpg{step.STEP}",
-            )
+        if step.STEP == step7_attach_photo.STEP and (picture := run_dir / step7_attach_photo.FILE).is_file():
+            st.image(str(picture), caption=f"동봉할 사진 ({picture.name})", width=480)
     else:
         st.download_button(f"{out.name} 받기", out.read_bytes(), file_name=out.name, key=f"dl{step.STEP}")
 
@@ -211,6 +237,9 @@ def show_order() -> None:
             f"보낸 날 {request.sent_on}  |  지시서 {settings.reply_prompt}  |  "
             + ("가짜 모드" if settings.fake else f"생각 깊이 {settings.effort}")
             + f"  |  {request.source} {request.letter_id}"
+            + "  |  "
+            + (f"편지 묶음 {request.thread}" if request.thread else "한 번짜리 편지")
+            + f"  |  사진 {settings.photo}"
         )
     typed = run_dir / "letter_in.txt"
     photo = run_folder.find(run_dir, "fax_in.*")

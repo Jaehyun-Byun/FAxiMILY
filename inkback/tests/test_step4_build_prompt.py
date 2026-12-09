@@ -1,12 +1,15 @@
 # (2026-12-03) @Jaehyun-Byun 4단계 Prompt 조립이 지시문을 맞게 채우는지, 답장이 그 시절에서 쓰이는지 API 없이 확인하는 테스트입니다.
 
+from datetime import date
+
 import pytest
 
+import config
 import materials_loader
 import run_folder
 import data_shapes
 from conftest import CARD, LETTER_TEXT, make_request
-from steps import step4_build_prompt, step2_decide_parent_age, step1_read_child_letter
+from steps import step4_build_prompt, step2_decide_parent_age, step1_read_child_letter, step3_search_memories
 
 V2 = data_shapes.Settings(reply_prompt="reply_v2.txt", effort="high")
 V3 = data_shapes.Settings(reply_prompt="reply_v3.txt", effort="high")
@@ -115,7 +118,7 @@ def test_v2_answers_from_that_day(runs_dir):
 
 
 def test_v2_people_and_phrases_of_that_age(runs_dir):
-    """김미정 23살(1997년 12월 28일): 이듬해 봄에 만날 태호 씨는 없고, 23살부터 쓴 말버릇은 있다. 서명은 7단계가 붙인다."""
+    """김미정 23살(1997년 12월 28일): 이듬해 봄에 만날 태호 씨는 없고, 23살부터 쓴 말버릇은 있다. 서명은 8단계가 붙인다."""
     text = demo_prompt("p02", 23, "엄마, 첫 직장 들어갔는데 너무 힘들어. 아빠는 언제 처음 만났어?")
     assert "너는 1997년 12월 28일을 사는 23살의 김미정이다." in text
     assert "태호" not in text
@@ -231,11 +234,23 @@ def test_v4_parent_does_not_know_the_child(runs_dir, family_id, child_age, lette
     assert ("네 곁의 아이와 이름이 같은 것은 우연으로 여긴다." in text) is coincidence
 
 
-def test_v4_without_era_speech_or_snapshot(runs_dir):
-    """박선영 25살(1990년): 또래 말 자료가 없는 해라 그 블록이 통째로 빠지고, 스냅샷이 없어 쓰는 곳 문장도 빠진다."""
+def test_v4_without_snapshot(runs_dir):
+    """박선영 25살(1990년): 스냅샷이 없어 [그날]과 쓰는 곳 문장이 빠진다.
+    또래 말은 1987~1989년 코미디와 광고에서 퍼진 말이 날짜 순으로 오고, 1991년에 나온 "몰래카메라"는 없다."""
     text = demo_prompt("p01", 25, "엄마, 요즘 취업 때문에 잠이 안 와.", settings=V4)
-    assert "[그 무렵 또래 말]" not in text and "[그날]" not in text
+    assert "[그날]" not in text
     assert "2. 지금 이 편지를 쓰는 자리를 한 번 보여 준다. 시각, 방 안의 소리" in text
+    start = text.index("[그 무렵 또래 말] 1990년 무렵 또래들이 쓰던 말\n")
+    speech = text[start : text.index("쓴다면 네 [말투]", start)]
+    assert speech.splitlines()[1].startswith('- "반갑구만 반가워요": ')
+    assert '- "따봉": 아주 좋다는 말' in speech and '- "영구 없다": ' in speech
+    assert "몰래카메라" not in speech and "그래, 결심했어" not in speech
+
+
+def test_v4_without_era_speech(runs_dir):
+    """또래 말 자료가 없는 때(박선영이 살아 있었다면의 2025년)는 [그 무렵 또래 말] 블록이 통째로 빠진다."""
+    text = demo_prompt("p01", 60, "엄마, 나 올해 예순이 됐어.", settings=V4)
+    assert "[그 무렵 또래 말]" not in text
 
 
 @pytest.mark.parametrize(
@@ -257,3 +272,124 @@ def test_v4_keeps_the_v3_blocks(runs_dir, family_id, child_age, letter, cards):
         middle4 = middle4[:start] + middle4[middle4.index("[기억 카드]") :]
     assert middle4 == middle3
     assert "1. 마음부터 받는다." not in v4 and "1. 알아들었다는 것은 설명하지 말고 반응으로 보인다." in v4
+
+
+# ---------------- 지시서 v5: 주고받은 편지 기억, 그 무렵 노래와 방송, 사진 부록 ----------------
+
+V5 = data_shapes.Settings(reply_prompt="reply_v5.txt", effort="high", photo="never")
+
+
+def v5_prompt(family_id, child_age, letter, *, history=None, sent_on=date(2026, 12, 4), photo="never"):
+    """데모 가족으로 v5 지시문을 만든다. history를 주면 그 묶음으로 이어 받은 편지다. (지시문, 실행 폴더)를 돌려준다.
+    3단계는 기억 DB 없이 대역이 돌아 열린 대화 카드와 바로 앞 편지의 카드를 넘긴다."""
+    family = materials_loader.load_family(family_id)
+    settings = V5.model_copy(update={"photo": photo})
+    request = make_request(family_id=family_id, child_age=child_age, settings=settings, sent_on=sent_on, thread=family_id if history else "")
+    run_dir = run_folder.create(request, family, letter_text=letter, history=history)
+    for step in (step1_read_child_letter, step2_decide_parent_age, step3_search_memories):
+        assert run_folder.run_step(step, run_dir).status == "done", step.NAME
+    step4_build_prompt.run(run_dir)
+    text = run_folder.read(run_dir, "prompt.txt")
+    assert "{{" not in text and "{%" not in text and "\n\n\n" not in text
+    return text, run_dir
+
+
+def one_exchange(family_id, child, *, as_of, parent_age, photo_caption=""):
+    """한 번 주고받은 묶음: 자녀의 계획(닫힘)과 부모가 물은 것(열림) 카드가 있다. 자녀 편지는 2026-12-01에 왔다.
+    카드 글은 이름 뒤에 받침에 따라 바뀌는 조사가 오지 않게 썼다 (어느 이름이 와도 맞게)."""
+    exchange = data_shapes.Exchange(
+        n=1,
+        run_id="r1",
+        sent_on=date(2026, 12, 1),
+        as_of=as_of,
+        parent_age=parent_age,
+        letter=f"안녕, 나는 2026년의 {child}. 다음 주 화요일에 첫 발표가 있어.",
+        reply="편지가 정말 왔네. 발표 잘하고 꼭 알려 줘. 요즘은 무슨 노래 들어?",
+        photo_caption=photo_caption,
+        cards=[
+            data_shapes.TalkCard(id="t01_1", n=1, who="child", kind="사실", text=f"{child}의 첫 발표가 다음 주 화요일에 있다", open=False),
+            data_shapes.TalkCard(id="t01_2", n=1, who="parent", kind="질문", text="요즘 무슨 노래를 듣는지 물었다", open=True),
+        ],
+    )
+    return data_shapes.History(thread=family_id, family_id=family_id, exchanges=[exchange])
+
+
+def test_v5_first_letter_is_a_surprise(runs_dir):
+    """처음 받은 편지(묶음이 비었다): [처음 받은 편지]로 놀라며 시작하게 하고, 지난 편지 블록과 사진 블록은 없다.
+    그 무렵 노래와 방송(1위 노래, 라디오와 진행자)이 들어가고, 관계를 흘리는 말은 v4처럼 없다."""
+    letter = "엄마, 첫 직장 들어갔는데 너무 힘들어. 아빠는 언제 처음 만났어?"
+    text, _ = v5_prompt("p02", 23, letter)
+    assert "[처음 받은 편지]" in text and "[우리가 주고받은 편지]" not in text and "[동봉할 사진]" not in text
+    assert "2026년을 사는 서연(23살)에게서 편지가 왔다." in text
+    assert "너는 서연의 얼굴도 사정도 모른다." in text
+    assert "처음 편지를 주고받는 또래에게 쓰듯 쓴다.\n" in text  # 다음 줄(고향, 성격)과 붙지 않는다
+    culture = text[text.index("[그 무렵 노래와 방송] 1997년 12월 28일 무렵") : text.index("[기억 카드]")]
+    assert "요즘 1위 노래:" in culture and "별이 빛나는 밤에 (MBC" in culture
+    later = [song for song in materials_loader.load_era_culture() if song.kind == "노래" and date(1997, 12, 28) < song.since <= date(1998, 3, 31)]
+    assert later, "그날 뒤 석 달 안에 1위를 한 노래가 자료에 있어야 이 확인이 뜻이 있다"
+    assert not [song.name for song in later if f'"{song.name}"' in culture]  # 그날 뒤에 1위를 한 노래는 모른다
+    assert "- photo_scene:" not in text
+    leaked = [word for word in GIVEAWAYS if word in text.replace(letter, "")]
+    assert not leaked, leaked
+
+
+def test_v5_next_letter_remembers_the_last(runs_dir):
+    """두 번째 편지: 지난 편지와 답장 글 전체, 매듭짓지 못한 대화 카드(괄호), 지난 답장에서 지난 날을 보여 준다.
+    답장 시점은 자녀가 기다린 날(10일)만큼 흘러, [그날]이 스냅샷 날의 모습이라고 밝힌다. 그래도 두 달 뒤의 IMF는 모른다."""
+    history = one_exchange("p03", "지훈", as_of=date(1997, 9, 9), parent_age=26)
+    text, run_dir = v5_prompt("p03", 26, "순영아, 발표 잘 끝났어! 너는 요즘 뭐 해?", history=history, sent_on=date(2026, 12, 11))
+    assert run_folder.read(run_dir, "persona.json").as_of == date(1997, 9, 19)
+    assert "2026년을 사는 지훈(26살)에게서 2번째 편지가 왔다." in text
+    assert "[그날] 1997년 9월 9일, 지훈이를 낳고 엿새째\n아래는 그날의 네 모습이다. 그날에서 10일이 지나 지금은 1997년 9월 19일이다." in text
+    assert "편지를 몇 번 주고받으며 가까워지는 또래에게 쓰듯 쓴다.\n" in text
+    assert "[처음 받은 편지]" not in text
+    block = text[text.index("[우리가 주고받은 편지]") : text.index("[받은 편지]")]
+    assert "지훈에게서 편지를 1번 받고 답장을 보냈다. 이번이 2번째 편지다. 네가 지난 답장을 쓴 것은" in block
+    assert "두 번째 편지라 아직은 조금 조심스럽다." in block
+    assert "[1번째 편지] 지훈의 편지 (2026년 12월 1일)\n안녕, 나는 2026년의 지훈." in block
+    assert "[1번째 답장] 네 답장 (1997년 9월 9일)\n편지가 정말 왔네." in block
+    assert "- 1번째 편지, 네 물음: 요즘 무슨 노래를 듣는지 물었다 (아직 답을 듣지 못했다)" in block
+    assert "- 1번째 편지, 지훈: 지훈의 첫 발표가 다음 주 화요일에 있다\n" in block  # 닫힌 카드에는 괄호가 없다
+    assert "IMF" not in text and "외환위기" not in text
+
+
+def test_v5_older_letters_shrink_to_one_line(runs_dir):
+    """지난 편지가 FULL_LETTERS(2)번보다 많으면 오래된 것은 '그때 뽑은 카드' 한 줄로 줄인다. 편지가 오갈수록 더 친해진다."""
+    history = one_exchange("p02", "서연", as_of=date(1997, 12, 28), parent_age=23)
+    first = history.exchanges[0]
+    history.exchanges += [first.model_copy(update={"n": n, "run_id": f"r{n}", "cards": []}) for n in (2, 3)]
+    text, _ = v5_prompt("p02", 23, "미정아, 또 썼어.", history=history, sent_on=date(2026, 12, 4))
+    block = text[text.index("[우리가 주고받은 편지]") : text.index("[받은 편지]")]
+    one_line = "[1번째 편지와 답장] 서연의 편지 (2026년 12월 1일), 네 답장 (1997년 12월 28일): "
+    assert one_line + "서연의 첫 발표가 다음 주 화요일에 있다 / 요즘 무슨 노래를 듣는지 물었다\n" in block
+    assert "[1번째 편지] 서연의 편지" not in block
+    assert "[2번째 편지] 서연의 편지" in block and "[3번째 답장] 네 답장" in block
+    assert "이번이 4번째 편지다." in block and "편지가 몇 번 오가며 꽤 편해졌다." in block
+
+
+def test_v5_photo_block_when_wanted(runs_dir):
+    """사진을 붙이는 답장이면 [동봉할 사진]과 [출력 형식]의 photo_scene, photo_caption 줄이 들어간다."""
+    text, _ = v5_prompt("p02", 23, "미정아, 안녕.", photo="always")
+    assert "[동봉할 사진]\n이번 답장에는 며칠 전에 찍은 네 사진 한 장을 같이 넣는다." in text
+    assert "- photo_scene:" in text and "- photo_caption:" in text
+    assert text.index("[동봉할 사진]") < text.index("\n[규칙]\n")
+
+
+@pytest.mark.parametrize("mode, wanted", [("always", True), ("never", False)])
+def test_photo_wanted_follows_settings(mode, wanted):
+    request = make_request(settings=V5.model_copy(update={"photo": mode}), thread="t01")
+    assert step4_build_prompt.photo_wanted(request, data_shapes.History(), "편지") is wanted
+
+
+def test_photo_auto_is_steady_and_never_twice_in_a_row(monkeypatch):
+    """auto는 편지 몇 통(PHOTO_EVERY)에 한 번꼴이다. 주사위 대신 묶음, 편지 번호, 편지 앞부분으로 정해서 다시 돌려도 답이 같고,
+    지난 답장에 사진을 붙였으면 이번에는 붙이지 않는다."""
+    request = make_request(settings=V5.model_copy(update={"photo": "auto"}), thread="t01")
+    letters = [f"{n}번째로 쓰는 편지야. 요즘 어떻게 지내?" for n in range(60)]
+    picks = [step4_build_prompt.photo_wanted(request, data_shapes.History(), letter) for letter in letters]
+    assert picks == [step4_build_prompt.photo_wanted(request, data_shapes.History(), letter) for letter in letters]
+    assert 8 <= sum(picks) <= 32  # 60통에 대략 20번 (3통에 한 번)
+    monkeypatch.setattr(config, "PHOTO_EVERY", 1)  # 늘 붙일 차례여도
+    with_photo = one_exchange("t01", "민지", as_of=None, parent_age=25, photo_caption="학교 앞에서")
+    assert step4_build_prompt.photo_wanted(request, data_shapes.History(), "편지") is True
+    assert step4_build_prompt.photo_wanted(request, with_photo, "편지") is False

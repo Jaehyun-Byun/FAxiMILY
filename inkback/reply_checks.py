@@ -35,6 +35,7 @@ CARDS = (2, 3)  # 지시문에서 읽지 못할 때의 기억 카드 수 (지시
 LENGTH_RULE = re.compile(r"본문은 (\d+)~(\d+)자")  # v1~v4 모두 이렇게 쓴다
 CARDS_RULE = re.compile(r"기억(?: 카드)?[은는] (\d+)~(\d+)[장개]")  # v1 "기억은 2~3개만", v2 이후 "기억 카드는 2~3장만"
 PS_RULE = "- ps:"  # v1~v3의 [출력 형식]에만 있다. v4는 P.S.를 쓰지 않는다 (2026-12-05)
+PHOTO_RULE = "- photo_scene:"  # v5가 사진을 붙이는 답장의 [출력 형식]에만 있다 (4단계 photo_wanted)
 
 
 @dataclass
@@ -103,6 +104,11 @@ def rule_range(prompt: str, rule: re.Pattern, default: tuple[int, int]) -> tuple
 def asks_ps(prompt: str) -> bool:
     """지시문이 P.S.를 쓰라고 하나. [출력 형식]에 "- ps:" 줄이 있으면 그렇다 (v1~v3). 지시문이 없으면 예전처럼 쓴다고 본다."""
     return not prompt or PS_RULE in prompt
+
+
+def asks_photo(prompt: str) -> bool:
+    """지시문이 사진 부록(photo_scene, photo_caption)을 쓰라고 하나. [출력 형식]에 "- photo_scene:" 줄이 있으면 그렇다 (v5)."""
+    return PHOTO_RULE in prompt
 
 
 def _prompt_text(run_dir: Path) -> str:

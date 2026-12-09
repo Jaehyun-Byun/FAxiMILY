@@ -447,7 +447,7 @@
      * 1: 워커 인식·저장
      * 2: 글자 전사(OCR)     [Inkback 1단계]
      * 3: 기억·프롬프트      [Inkback 2~4단계]
-     * 4: 답장 생성·검증     [Inkback 5~7단계]
+     * 4: 답장 생성과 검증, 사진, 손글씨, 편지 기억   [Inkback 5~9단계]
      * 5: 보관함 들어감
      * 6: 팩스 발송됨
      */
@@ -464,7 +464,7 @@
         { name: "워커 인식", state: "done", sub: "문서 저장됨" },
         { name: "글자 전사", state: "pending", sub: "OCR" },
         { name: "기억·프롬프트", state: "pending", sub: "2~4단계" },
-        { name: "답장 생성중", state: "pending", sub: "5~7단계" },
+        { name: "답장 생성중", state: "pending", sub: "5~9단계" },
         { name: "보관함 들어감", state: "pending", sub: "archive.db" },
         { name: "팩스 발송됨", state: "pending", sub: item.recipient_number || "SOLAPI" },
       ];
@@ -478,7 +478,7 @@
         defs[2] = { name: "글자 전사", state: "done", sub: stepsMap[1] ? `${stepsMap[1].seconds}s` : "완료" };
         const memSec = ((stepsMap[2]?.seconds || 0) + (stepsMap[3]?.seconds || 0) + (stepsMap[4]?.seconds || 0)).toFixed(1);
         defs[3] = { name: "기억·프롬프트", state: "done", sub: `${memSec}s` };
-        const genSec = ((stepsMap[5]?.seconds || 0) + (stepsMap[6]?.seconds || 0) + (stepsMap[7]?.seconds || 0)).toFixed(1);
+        const genSec = [5, 6, 7, 8, 9].reduce((sum, n) => sum + (stepsMap[n]?.seconds || 0), 0).toFixed(1);
         defs[4] = { name: "답장 생성됨", state: "done", sub: `${genSec}s` };
         defs[5] = { name: "보관함 들어감", state: "done", sub: "저장 완료" };
         defs[6] = { name: "팩스 발송됨", state: "done", sub: item.outgoing?.status || "접수됨" };
@@ -521,7 +521,9 @@
         const labelMap = {
           5: "5단계 — Claude가 부모 말투로 답장을 생성하는 중입니다...",
           6: "6단계 — 근거·시대 검증을 진행하는 중입니다...",
-          7: "7단계 — 팩스 전용 흑백 TIFF를 만드는 중입니다...",
+          7: "7단계 — 편지에 같이 넣을 그 시절 사진을 만드는 중입니다...",
+          8: "8단계 — 그 시절 편지지에 손글씨로 옮기고 팩스 전용 흑백 TIFF를 만드는 중입니다...",
+          9: "9단계 — 주고받은 편지를 다음 편지를 위해 기억해 두는 중입니다...",
         };
         defs[4] = { name: "답장 생성중", state: "active", sub: `${curStep}단계 진행` };
         return { stages: defs, nowText: `지금 하는 일: ${labelMap[curStep] || "답장을 생성하는 중입니다..."}` };
@@ -543,11 +545,12 @@
       if (stepsMap[4]?.status === "done") {
         defs[3] = { name: "기억·프롬프트", state: "done", sub: "완료" };
       }
-      if (stepsMap[5]?.status === "error" || stepsMap[6]?.status === "error" || stepsMap[7]?.status === "error") {
+      // 9단계(편지 기억)가 실패해도 답장은 보낸다 (api_generate.py). 그래서 5~8단계만 실패로 본다
+      if ([5, 6, 7, 8].some((n) => stepsMap[n]?.status === "error")) {
         defs[4] = { name: "답장 생성", state: "failed", sub: "오류" };
-        return { stages: defs, nowText: "답장 생성 / 검증 / TIFF 변환 단계에서 실패했습니다." };
+        return { stages: defs, nowText: "답장 생성 / 검증 / 사진 / 손글씨와 TIFF 변환 단계에서 실패했습니다." };
       }
-      if (stepsMap[7]?.status === "done") {
+      if (stepsMap[8]?.status === "done") {
         defs[4] = { name: "답장 생성됨", state: "done", sub: "완료" };
         defs[5] = { name: "보관함 들어감", state: "done", sub: "저장됨" };
         defs[6] = { name: "팩스 발송", state: "failed", sub: "발송 오류" };

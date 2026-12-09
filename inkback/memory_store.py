@@ -56,6 +56,11 @@ TABLES = (
     "era_events",
     "era_terms",
     "era_speech",
+    "era_culture",
+    "talk_embeddings",
+    "talk_cards",
+    "letter_exchanges",
+    "letter_threads",
     "store_info",
 )
 FAMILY_TABLES = ("raw_items", "life_periods", "age_snapshots", "people", "voice_profiles", "reflections")
@@ -247,10 +252,11 @@ def sync(family_ids: list[str] | None = None, *, embedder=None, say=print) -> li
     with connect() as conn:
         if ensure_schema(conn):
             say("표를 새로 만들었다 (처음이거나 memory_store_schema.sql이 바뀌었다)")
-        events, terms, speech = _sync_era(conn)
-        say(f"시대 자료: 사건 {events}개, 말 {terms}개, 또래 말 {speech}개")
+        events, terms, speech, culture = _sync_era(conn)
+        say(f"시대 자료: 사건 {events}개, 말 {terms}개, 또래 말 {speech}개, 노래와 방송 {culture}개")
         ids = family_ids or materials_loader.list_families()
         reports = [_sync_family(conn, family_id, embedder, say) for family_id in ids]
+        _sync_threads(conn, embedder, say)
         if not family_ids:
             gone = conn.execute("DELETE FROM families WHERE NOT family_id = ANY(%s) RETURNING family_id", (ids,)).fetchall()
             for (family_id,) in gone:
@@ -259,12 +265,14 @@ def sync(family_ids: list[str] | None = None, *, embedder=None, say=print) -> li
     return reports
 
 
-def _sync_era(conn) -> tuple[int, int, int]:
+def _sync_era(conn) -> tuple[int, int, int, int]:
     events, terms = materials_loader.load_era()
     speech = materials_loader.load_era_speech()
+    culture = materials_loader.load_era_culture()
     conn.execute("DELETE FROM era_events")
     conn.execute("DELETE FROM era_terms")
     conn.execute("DELETE FROM era_speech")
+    conn.execute("DELETE FROM era_culture")
     with conn.cursor() as cur:
         cur.executemany(
             "INSERT INTO era_events (event_id, occurred_on, date_precision, title, detail, kind, tags) "
@@ -284,7 +292,126 @@ def _sync_era(conn) -> tuple[int, int, int]:
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             [(s.text, s.means, s.kind, s.since, s.since_note, s.until, s.who, s.how, s.source, s.url) for s in speech],
         )
-    return len(events), len(terms), len(speech)
+        cur.executemany(
+            "INSERT INTO era_culture (kind, name, by_whom, since, since_precision, until, detail, importance, note, source, url) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            [
+                (c.kind, c.name, c.by, c.since, c.since_precision, c.until, c.detail, c.importance, c.note, c.source, c.url)
+                for c in culture
+            ],
+        )
+    return len(events), len(terms), len(speech), len(culture)
+
+
+# ---------------- 주고받은 편지 (지시서 v5) ----------------
+
+
+def talk_text(card: data_shapes.TalkCard) -> str:
+    """대화 카드를 임베딩에 넣는 글: "질문: 지은이는 면접 날 무엇을 입을지 물었다"."""
+    return f"{card.kind}: {card.text}"
+
+
+def remember(history: data_shapes.History, *, embedder=None) -> int:
+    """편지 묶음 하나를 DB에 넣는다 (9단계 편지 기억). 바뀐 대화 카드만 다시 임베딩하고, 임베딩한 카드 수를 돌려준다."""
+    embedder = embedder or default_embedder()
+    with connect() as conn:
+        if stored_schema_hash(conn) != schema_hash():
+            raise OutOfSync("기억 DB의 표가 memory_store_schema.sql과 다르다. python memory_store.py sync를 먼저 한다")
+        count = _put_thread(conn, history, embedder)
+        conn.commit()
+    return count
+
+
+def search_talk(history: data_shapes.History, text: str, k: int = 6, *, embedder=None) -> list[dict]:
+    """앞의 편지에서 뽑은 대화 카드 가운데 이번 편지(text)와 비슷한 k장: [{"id", "score"}] (3단계).
+
+    찾기 전에 묶음 파일(원본)을 DB에 맞춰 넣는다. 9단계가 DB 없이 돌았던 편지도 여기서 따라 들어간다.
+    """
+    if not history.thread or not history.exchanges:
+        return []
+    embedder = embedder or default_embedder()
+    with connect() as conn:
+        if stored_schema_hash(conn) != schema_hash():
+            raise OutOfSync("기억 DB의 표가 memory_store_schema.sql과 다르다. python memory_store.py sync를 먼저 한다")
+        _put_thread(conn, history, embedder)
+        conn.commit()
+        rows = conn.execute(
+            """
+            SELECT t.card_id, 1 - (e.embedding <=> %(query)s) AS similarity
+            FROM talk_cards t
+            JOIN talk_embeddings e
+              ON e.thread = t.thread AND e.card_id = t.card_id AND e.model = %(model)s AND e.content_hash = t.content_hash
+            WHERE t.thread = %(thread)s
+            ORDER BY e.embedding <=> %(query)s
+            LIMIT %(k)s
+            """,
+            {"query": embedder.encode([text])[0], "model": embedder.name, "thread": history.thread, "k": k},
+        ).fetchall()
+    return [{"id": card_id, "score": round(float(similarity), 4)} for card_id, similarity in rows]
+
+
+def forget_thread(thread: str) -> None:
+    """편지 묶음의 DB 사본을 지운다 (letter_thread.py reset). 파일은 letter_thread가 지운다."""
+    with connect() as conn:
+        if stored_schema_hash(conn) == schema_hash():
+            conn.execute("DELETE FROM letter_threads WHERE thread = %s", (thread,))
+            conn.commit()
+
+
+def _sync_threads(conn, embedder, say) -> None:
+    """out/threads/의 편지 묶음을 모두 넣고, 파일에서 사라진 묶음은 DB에서도 지운다."""
+    import letter_thread
+
+    names = letter_thread.names()
+    embedded = sum(_put_thread(conn, letter_thread.load(name), embedder) for name in names)
+    conn.execute("DELETE FROM letter_threads WHERE NOT thread = ANY(%s)", (names,))
+    if names:
+        say(f"주고받은 편지: 묶음 {len(names)}개 (대화 카드 {embedded}장 새로 임베딩)")
+
+
+def _put_thread(conn, history: data_shapes.History, embedder) -> int:
+    thread = history.thread
+    cards = [card for exchange in history.exchanges for card in exchange.cards]
+    conn.execute(
+        "INSERT INTO letter_threads (thread) VALUES (%s) ON CONFLICT (thread) DO UPDATE SET synced_at = now()", (thread,)
+    )
+    conn.execute("DELETE FROM letter_exchanges WHERE thread = %s", (thread,))
+    conn.execute("DELETE FROM talk_cards WHERE thread = %s AND NOT card_id = ANY(%s)", (thread, [card.id for card in cards]))
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO letter_exchanges (thread, n, run_id, sent_on, as_of, parent_age, letter, reply, photo_caption) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            [
+                (thread, e.n, e.run_id, e.sent_on, e.as_of, e.parent_age, e.letter, e.reply, e.photo_caption)
+                for e in history.exchanges
+            ],
+        )
+        cur.executemany(
+            """
+            INSERT INTO talk_cards (thread, card_id, n, who, kind, text, open, content_hash)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (thread, card_id) DO UPDATE SET n = EXCLUDED.n, who = EXCLUDED.who, kind = EXCLUDED.kind,
+                text = EXCLUDED.text, open = EXCLUDED.open, content_hash = EXCLUDED.content_hash
+            """,
+            [(thread, c.id, c.n, c.who, c.kind, c.text, c.open, _hash(talk_text(c))) for c in cards],
+        )
+        have = dict(
+            conn.execute(
+                "SELECT card_id, content_hash FROM talk_embeddings WHERE thread = %s AND model = %s", (thread, embedder.name)
+            ).fetchall()
+        )
+        todo = [card for card in cards if have.get(card.id) != _hash(talk_text(card))]
+        if todo:
+            vectors = embedder.encode([talk_text(card) for card in todo])
+            cur.executemany(
+                """
+                INSERT INTO talk_embeddings (thread, card_id, model, content_hash, embedding) VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (thread, card_id, model) DO UPDATE SET content_hash = EXCLUDED.content_hash,
+                    embedding = EXCLUDED.embedding
+                """,
+                [(thread, card.id, embedder.name, _hash(talk_text(card)), vector) for card, vector in zip(todo, vectors)],
+            )
+    return len(todo)
 
 
 def _sync_family(conn, family_id: str, embedder, say) -> dict:
@@ -557,7 +684,7 @@ def status() -> dict:
     """가족별로 무엇이 몇 개 들어 있고, 파일과 같은지."""
     with connect() as conn:
         if stored_schema_hash(conn) != schema_hash():
-            return {"ready": False, "families": [], "era": (0, 0, 0)}
+            return {"ready": False, "families": [], "era": (0, 0, 0, 0), "threads": (0, 0, 0)}
         rows = conn.execute(
             """
             SELECT f.family_id, f.parent_name, f.relation, f.child_name, f.cards_hash, f.synced_at,
@@ -574,7 +701,11 @@ def status() -> dict:
             (config.EMBED_MODEL,),
         ).fetchall()
         era = conn.execute(
-            "SELECT (SELECT count(*) FROM era_events), (SELECT count(*) FROM era_terms), (SELECT count(*) FROM era_speech)"
+            "SELECT (SELECT count(*) FROM era_events), (SELECT count(*) FROM era_terms), (SELECT count(*) FROM era_speech), "
+            "(SELECT count(*) FROM era_culture)"
+        ).fetchone()
+        threads = conn.execute(
+            "SELECT (SELECT count(*) FROM letter_threads), (SELECT count(*) FROM letter_exchanges), (SELECT count(*) FROM talk_cards)"
         ).fetchone()
     families = []
     for family_id, name, relation, child, stored_hash, synced_at, cards, embedded, snaps, people, refl, raw in rows:
@@ -596,7 +727,7 @@ def status() -> dict:
                 "synced_at": synced_at,
             }
         )
-    return {"ready": True, "families": families, "era": tuple(era)}
+    return {"ready": True, "families": families, "era": tuple(era), "threads": tuple(threads)}
 
 
 def moment(family_id: str, age: int) -> dict:
@@ -717,8 +848,12 @@ def _print_status() -> None:
     if not result["ready"]:
         print("기억 DB에 표가 없거나 스키마가 바뀌었다. python memory_store.py sync를 한다")
         return
-    events, terms, speech = result["era"]
-    print(f"시대 자료: 사건 {events}개, 말 {terms}개, 또래 말 {speech}개   (임베딩 모델 {config.EMBED_MODEL})")
+    events, terms, speech, culture = result["era"]
+    print(
+        f"시대 자료: 사건 {events}개, 말 {terms}개, 또래 말 {speech}개, 노래와 방송 {culture}개   (임베딩 모델 {config.EMBED_MODEL})"
+    )
+    threads, exchanges, talk = result["threads"]
+    print(f"주고받은 편지: 묶음 {threads}개, 편지 {exchanges}번, 대화 카드 {talk}장")
     for row in result["families"]:
         mark = "파일과 같음" if row["same_as_files"] else "파일이 바뀌었다 -> sync"
         print(

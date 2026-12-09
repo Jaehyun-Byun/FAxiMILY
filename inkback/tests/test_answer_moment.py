@@ -59,11 +59,14 @@ def test_ago(day, precision, said):
 
 
 def test_news_is_the_year_before():
-    """그 무렵 뉴스는 답장 시점까지 1년 사이의 일만. 두 달 뒤의 IMF는 9월의 엄마가 모른다."""
-    assert [event.id for event in answer_moment.news(BORN)] == ["kia_crisis"]
-    assert [event.id for event in answer_moment.news(WINTER)] == [
-        "kia_crisis", "pcs_launch", "imf_bailout", "imf_agreement", "election_1997",
-    ]  # fmt: skip
+    """그 무렵 뉴스는 답장 시점까지 1년 사이의 일만 (날짜 순). 두 달 뒤의 IMF는 9월의 엄마가 모른다.
+    사료(era_events.json)는 계속 늘어나므로 목록 전체 대신 꼭 지켜야 할 것만 본다."""
+    for day in (BORN, WINTER):
+        dates = [event.occurred_on for event in answer_moment.news(day)]
+        assert dates == sorted(dates) and all(0 <= (day - when).days < answer_moment.NEWS_DAYS for when in dates), day
+    born = {event.id for event in answer_moment.news(BORN)}
+    assert {"kia_crisis", "kal801"} <= born and not {"imf_bailout", "imf_agreement", "election_1997"} & born
+    assert {"kia_crisis", "pcs_launch", "imf_bailout", "imf_agreement", "election_1997"} <= {event.id for event in answer_moment.news(WINTER)}
 
 
 def test_things_common_and_rare():
@@ -121,13 +124,42 @@ def test_the_child_is_never_unknown():
 def test_speech_of_that_time():
     """그 무렵 또래 말: 그날 전 5년 사이에 쓰였다고 확인된 말만. 그날 뒤에 신문에 오른 말과 5년이 지난 말은 빠진다."""
     texts = lambda day: [item.text for item in answer_moment.speech(day)]  # noqa: E731
-    assert texts(date(1990, 12, 31)) == []  # 1995년 전 자료는 아직 없다
+    assert texts(date(1980, 6, 1)) == []  # 가장 이른 자료(1980년 말의 이주일 유행어)보다 앞선다
+    assert texts(date(1983, 6, 1)) == ["못생겨서 죄송합니다", "뭔가 보여드리겠습니다"]  # 날짜 순
+    assert "못생겨서 죄송합니다" not in texts(date(1986, 6, 1))  # 1980년 말 자료에서 5년이 지났다
+    dec_1990 = texts(date(1990, 12, 31))
+    assert {"반갑구만 반가워요", "영구 없다", "음메 기살어", "따봉", "맞다고요", "심하다 심해"} <= set(dec_1990)
+    assert not {"몰래카메라", "그래, 결심했어", "롱다리"} & set(dec_1990)  # 1991년, 1993년에야 나온 말
+    assert "따봉" not in texts(date(1995, 6, 1))  # 5년이 지났다
     nov_1996 = texts(date(1996, 11, 25))
     assert {"방가방가", "머피의 법칙", "^^", "8282", "네티즌"} <= set(nov_1996)
     assert not {"왕따", "정리해고", "캥거루족", "추카"} & set(nov_1996)
     assert {"왕따", "정리해고", "캥거루족", "I am fine"} <= set(texts(date(1998, 12, 31)))
     assert "방가방가" not in texts(date(2001, 6, 1))  # 1995년 12월 자료에서 5년이 지났다
-    assert texts(date(2006, 1, 1)) == []
+    assert {"얼짱", "몸짱"} <= set(texts(date(2006, 1, 1))) and "엽기" not in texts(date(2006, 6, 1))
+
+
+def test_culture_of_that_day():
+    """그 무렵 노래와 방송 (지시서 v5): 1995년 3월 20일에는 3월 15일에 처음 1위를 한 "잘못된 만남"이 들어가고,
+    4월 26일에 1위를 한 "날개 잃은 천사"는 들어가지 않는다. 라디오는 그날 방송하던 진행자다 (별이 빛나는 밤에: 이문세, 1996년 12월부터 이적)."""
+    day = date(1995, 3, 20)
+    found = answer_moment.culture(day)
+    songs = [item.name for item in found.songs]
+    assert "잘못된 만남" in songs and "날개 잃은 천사" not in songs
+    assert all(item.since <= day for group in (found.songs, found.radio, found.tv, found.films, found.things) for item in group)
+    hosts = lambda when: {item.name: item.by for item in answer_moment.culture(when).radio}.get("별이 빛나는 밤에")  # noqa: E731
+    assert (hosts(day), hosts(date(1997, 9, 9))) == ("이문세", "이적")
+    limits = answer_moment.CULTURE_LIMITS
+    assert len(found.songs) <= limits["노래"] and len(found.radio) <= limits["라디오"] and len(found.tv) <= limits["텔레비전"]
+
+
+def test_culture_covers_every_year():
+    """그해 가요 1위는 1981년부터 2009년까지 해마다 있고, 모든 칸이 출처를 단다 (Data_era/era_songs.json, era_culture.json)."""
+    items = materials_loader.load_era_culture()
+    assert [item.since for item in items] == sorted(item.since for item in items)
+    assert {item.since.year for item in items if item.kind == "노래"} >= set(range(1981, 2010))
+    assert {"라디오", "드라마", "예능", "영화", "물건"} <= {item.kind for item in items}
+    assert all(item.source for item in items)
 
 
 def test_speech_items_name_their_source():

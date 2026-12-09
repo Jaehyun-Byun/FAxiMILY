@@ -1,14 +1,16 @@
-# (2026-12-06) 최종 답장을 JPG 이미지(reply.jpg)로 저장하는 기능이 기존 7단계 동작을 해치지 않고 동작하는지 확인하는 테스트입니다.
+# (2026-12-06) 최종 답장을 JPG 이미지(reply.jpg)로 저장하는 기능이 손글씨 렌더 단계(2026-12-08부터 8단계)를 해치지 않고 동작하는지 확인하는 테스트입니다.
 
 import pytest
 from PIL import Image
 
+import data_shapes
 import fax_tiff
+import letter_paper
 import reply_jpg
 import run_engine
 import run_folder
 from conftest import FAKE
-from steps import step1_read_child_letter, step2_decide_parent_age, step7_render_handwriting
+from steps import step1_read_child_letter, step2_decide_parent_age, step8_render_handwriting
 
 REPLY = {
     "body": "민지야, 괜찮아.\n천천히 해.\n\n엄마도 스물다섯 살 때 그랬어. 밥은 꼭 챙겨 먹어.",
@@ -18,20 +20,21 @@ REPLY = {
 
 
 def ready_run(new_run, **changes):
-    """6단계까지 끝난 실행 폴더."""
+    """7단계까지 끝난 실행 폴더 (사진은 붙이지 않는다)."""
     run_dir = new_run(**changes)
     for step in (step1_read_child_letter, step2_decide_parent_age):
         run_folder.run_step(step, run_dir)
     run_folder.write(run_dir, "reply.json", REPLY)
+    run_folder.write(run_dir, "photo.json", data_shapes.Photo())
     return run_dir
 
 
-def test_step7_stand_in_saves_reply_jpg_alongside_reply_md(new_run):
-    """7단계 대역은 기존처럼 reply.md를 돌려주면서 같은 폴더에 reply.jpg도 저장한다."""
+def test_step8_saves_reply_jpg_alongside_reply_md(new_run):
+    """8단계는 reply.jpg(그 시절 편지지)를 돌려주면서 같은 폴더에 reply.md와 팩스 파일도 남긴다."""
     run_dir = ready_run(new_run, child_age=25)
-    out = step7_render_handwriting.stand_in(run_dir)
+    out = step8_render_handwriting.run(run_dir)
 
-    assert out.name == "reply.md"
+    assert out.name == reply_jpg.FILENAME
     assert (run_dir / "reply.md").is_file()
     jpg_path = run_dir / reply_jpg.FILENAME
     fax_path = run_dir / fax_tiff.FILENAME
@@ -41,7 +44,7 @@ def test_step7_stand_in_saves_reply_jpg_alongside_reply_md(new_run):
     with Image.open(jpg_path) as img:
         assert img.format == "JPEG"
         assert img.mode == "RGB"
-        assert img.width == reply_jpg.PAGE_WIDTH
+        assert img.width == reply_jpg.PAGE_WIDTH == letter_paper.PAGE[0]
         assert img.height >= reply_jpg.MIN_PAGE_HEIGHT
         # 배경색만 있는 빈 이미지가 아니라 실제 글자 잉크가 찍혔는지 확인한다
         extrema = img.convert("L").getextrema()
@@ -68,7 +71,7 @@ def test_run_engine_creates_reply_jpg(new_run):
 
 def test_fax_tiff_is_one_white_page_without_decorations(new_run):
     run_dir = ready_run(new_run, child_age=25)
-    text = step7_render_handwriting.compose(run_dir)
+    text = step8_render_handwriting.compose(run_dir)
     image = fax_tiff.render(text)
 
     assert image.mode == "1"
@@ -118,7 +121,7 @@ def test_split_parts_with_and_without_ps():
 def test_cli_converts_existing_run_folder(new_run, capsys):
     """이미 reply.md가 있는 실행 폴더도 reply_jpg.py 명령으로 JPG를 만들 수 있다."""
     run_dir = ready_run(new_run, child_age=25)
-    run_folder.write(run_dir, "reply.md", step7_render_handwriting.compose(run_dir) + "\n")
+    run_folder.write(run_dir, "reply.md", step8_render_handwriting.compose(run_dir) + "\n")
     assert not (run_dir / reply_jpg.FILENAME).exists()
 
     assert reply_jpg.main([str(run_dir)]) == 0

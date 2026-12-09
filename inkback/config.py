@@ -29,9 +29,10 @@ SCHEMA_FILE = ROOT / "memory_store_schema.sql"
 EMBED_MODEL = os.getenv("INKBACK_EMBED_MODEL", "BAAI/bge-m3")  # 처음 쓸 때 약 2.3GB를 내려받는다
 
 # 사용할 Claude 모델. .env에서 바꿀 수 있다.
-# GENERATE: 편지 읽기, 답장 쓰기 / VERIFY: 근거 검증 (가볍고 싼 모델)
+# GENERATE: 편지 읽기, 답장 쓰기 / VERIFY: 근거 검증 (가볍고 싼 모델) / REMEMBER: 편지 기억의 대화 카드 뽑기 (가볍고 싼 모델)
 GENERATE_MODEL = os.getenv("INKBACK_GENERATE_MODEL", "claude-opus-5-5")
 VERIFY_MODEL = os.getenv("INKBACK_VERIFY_MODEL", "claude-haiku-5-5")
+REMEMBER_MODEL = os.getenv("INKBACK_REMEMBER_MODEL", "claude-haiku-5-5")
 
 # 근거 검증(6단계)의 생각 깊이. 검증은 규칙을 꼼꼼히 지키는 일이라 high로 둔다 (가벼운 모델이라 비용은 작다)
 VERIFY_EFFORT = os.getenv("INKBACK_VERIFY_EFFORT", "high")
@@ -43,12 +44,31 @@ VERIFY_EFFORT = os.getenv("INKBACK_VERIFY_EFFORT", "high")
 GENERATE_EFFORT = os.getenv("INKBACK_GENERATE_EFFORT", "high")
 
 # 답장 지시문 템플릿 (prompting/ 안의 reply_*.txt 파일 이름). 예전 버전과 비교할 때 바꾼다.
+# reply_v5: v4에 그 무렵 노래와 방송(가요 1위, 라디오 진행자, 드라마, 영화), 주고받은 편지 기억(처음 받은 편지의 놀람, 이어지는 대화), 사진 부록을 더했다
 # reply_v4: v3에 그 무렵 또래 말, 편지글로 쓰는 법을 더하고, 위로를 친구 말투로, 팩스 한 장 분량인 600~800자로 (prompting/README.md)
 # reply_v3: v2를 부품(*_prompting.txt)으로 나눠 이어 붙이고, 위로하는 법(empathy_prompting.txt)을 더했다
 # reply_v2: 답장 시점(그날), 그날 아는 사람, 그 나이의 말버릇, 그 무렵 세상까지 넣는다 / reply_v1: 페르소나, 말투, 카드만
-PROMPT_TEMPLATE = os.getenv("INKBACK_PROMPT", "reply_v4.txt")
+PROMPT_TEMPLATE = os.getenv("INKBACK_PROMPT", "reply_v5.txt")
+
+# 주고받은 편지 (지시서 v5). 편지 묶음마다 out/threads/<묶음>/thread.json에 쌓인다 (원본). 기억 DB에는 검색용 사본
+THREADS_DIR = OUT_DIR / "threads"
+
+# 그 시절 사진 부록 (7단계). auto: 편지 몇 통에 한 번 / always: 늘 / never: 붙이지 않는다. 실행마다 settings.photo로 바꾼다
+PHOTO_MODE = os.getenv("INKBACK_PHOTO", "auto")
+PHOTO_EVERY = int(os.getenv("INKBACK_PHOTO_EVERY", "3"))  # auto일 때 대략 몇 통에 한 번 붙이나
+# 사진을 그리는 이미지 모델 (Google Gemini API). .env에 GEMINI_API_KEY가 없으면 7단계 대역이 사진 자리를 그린다 (돈이 들지 않는다)
+# gemini-nano-banana-2.1은 2026년 12월 문서가 권하는 모델이다 (1K 한 장 약 0.034달러). 예전 gemini-2.5-flash-image는 2027년 3월에 닫힌다
+IMAGE_MODEL = os.getenv("INKBACK_IMAGE_MODEL", "gemini-nano-banana-2.1")
+# 가족 폴더의 그 시절 부모 사진(looks_25.jpg 같은 파일)을 이미지 모델에 함께 보내 닮게 그릴까. on일 때만 보낸다.
+# 진짜 가족의 사진이 Google로 나가므로 가족에게 쓰임새를 알리고 동의를 받은 뒤에만 켠다 (기본은 off)
+PHOTO_REFERENCE = os.getenv("INKBACK_PHOTO_REFERENCE", "off").strip().lower() == "on"
 
 
 def has_api_key() -> bool:
     """API 키가 설정되어 있는지 확인한다. 키 값 자체는 절대 출력하지 않는다."""
     return bool(os.getenv("ANTHROPIC_API_KEY"))
+
+
+def has_image_key() -> bool:
+    """사진 부록의 이미지 모델 키(.env의 GEMINI_API_KEY)가 있는지. 키 값은 출력하지 않는다."""
+    return bool(os.getenv("GEMINI_API_KEY"))

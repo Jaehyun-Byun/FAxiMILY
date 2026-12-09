@@ -25,12 +25,29 @@ def test_generate_writes_draft(new_run, fake_claude):
 
     step5_write_reply.run(run_dir)
 
-    assert run_folder.read(run_dir, "draft.json") == DRAFT
+    # 지시문의 [출력 형식]에 "- ps:" 줄이 없으면 P.S.를 비운다 (지시서 v4부터 P.S.를 쓰지 않는다)
+    assert run_folder.read(run_dir, "draft.json") == DRAFT.model_copy(update={"ps": ""})
     request = fake_claude.requests[0]
     assert request["system"] == "[페르소나]\n..."
     assert request["messages"] == [{"role": "user", "content": step5_write_reply.ASK}]
     assert request["output_format"] is data_shapes.Draft
     assert "temperature" not in request  # 지금 모델은 temperature를 받지 않는다
+
+
+def test_photo_and_ps_follow_the_prompt(new_run, fake_claude):
+    """사진 칸(photo_scene, photo_caption)은 [출력 형식]에 photo_scene 줄이 있을 때(v5에서 4단계가 사진을 골랐을 때)만 남긴다.
+    P.S.도 ps 줄이 있을 때만 남긴다. 줄이 없는데 Claude가 채웠으면 비운다."""
+    run_dir = ready_run(new_run)
+    with_photo = DRAFT.model_copy(update={"photo_scene": "학교 앞 분식집에서 웃고 있다", "photo_caption": "머리 자른 다음 날"})
+    run_folder.write(run_dir, "prompt.txt", "[출력 형식]\n- body: 본문\n- ps: 추신\n- photo_scene: 장면\n- photo_caption: 뒷면")
+    fake_claude.answer(with_photo)
+    step5_write_reply.run(run_dir)
+    assert run_folder.read(run_dir, "draft.json") == with_photo
+
+    run_folder.write(run_dir, "prompt.txt", "[출력 형식]\n- body: 본문")
+    fake_claude.answer(with_photo)
+    step5_write_reply.run(run_dir)
+    assert run_folder.read(run_dir, "draft.json") == with_photo.model_copy(update={"ps": "", "photo_scene": "", "photo_caption": ""})
 
 
 def test_opus_gets_the_fallback(new_run, fake_claude, monkeypatch):
@@ -73,10 +90,11 @@ def test_needs_api_key(new_run, monkeypatch):
 
 
 def test_fake_mode_needs_no_key(new_run):
-    """가짜 모드면 API 키 없이 단계의 예시 답을 쓰고, run.json에 가짜로 남긴다."""
+    """가짜 모드면 API 키 없이 단계의 예시 답을 쓰고, run.json에 가짜로 남긴다. 지시문이 묻지 않은 P.S.와 사진 칸은 비운다."""
     run_dir = ready_run(new_run, settings=FAKE)
     assert run_folder.run_step(step5_write_reply, run_dir).status == "done"
-    assert run_folder.read(run_dir, "draft.json") == data_shapes.Draft(**step5_write_reply.EXAMPLE)
+    blank = {"ps": "", "photo_scene": "", "photo_caption": ""}
+    assert run_folder.read(run_dir, "draft.json") == data_shapes.Draft(**{**step5_write_reply.EXAMPLE, **blank})
     assert run_folder.read(run_dir, "run.json").steps["5"].calls[0].model == claude_api.FAKE_MODEL
 
 

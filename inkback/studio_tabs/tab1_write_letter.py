@@ -1,10 +1,14 @@
-# (2026-12-04) @Jaehyun-Byun studio의 편지 쓰기 탭: 가족을 고르고 편지를 쓰면 엔진을 끝까지 돌려, 답장을 편지 모양과 자동 점검으로 보여 줍니다.
+# (2026-12-04) @Jaehyun-Byun studio의 편지 쓰기 탭: 가족을 고르고 편지를 쓰면 엔진을 끝까지 돌려, 답장을 편지 모양과 자동 점검으로 보여 줍니다. 2026-12-09부터 사진은 따로 크게 보여 주지 않고, 사진이 글 사이에 붙은 답장 이미지를 펼쳐 보여 줍니다.
 
 """
 편지 쓰기 탭
 
-왼쪽    가족, 자녀 나이, 편지, 가짜 모드를 고르고 '답장 받기'
-오른쪽  방금 받은 답장 (편지 모양), 자동 점검, 근거 검증이 고친 문장, 기록. 단계마다 보려면 '단계 보기에서 열기'
+왼쪽    가족, 자녀 나이, 편지, 가짜 모드, 앞의 편지 이어 쓰기(편지 묶음), 그 시절 사진 붙이기를 고르고 '답장 받기'
+오른쪽  방금 받은 답장 (편지 모양), 사진 한 줄, 편지 기억, 자동 점검, 근거 검증이 고친 문장, 답장 이미지, 기록.
+        사진을 붙인 답장은 답장 이미지(편지지 글 사이에 사진이 붙은 그림)가 펼쳐진 채로 나온다.
+        단계마다 보려면 '단계 보기에서 열기'
+
+편지 묶음은 가족 id 이름이다 (팩스 서버와 같은 묶음). 가짜 모드의 답장은 "<가족>_가짜" 묶음에 따로 쌓인다 (letter_thread.default_name).
 """
 
 import re
@@ -15,12 +19,15 @@ import answer_moment
 import reply_checks
 import reply_jpg
 import config
+import letter_thread
 import materials_loader
 import run_engine
 import run_folder
 import data_shapes
-from steps import ALL_STEPS, step7_render_handwriting
+from steps import ALL_STEPS, step8_render_handwriting
 from steps import step2_decide_parent_age
+
+PHOTO_LABEL = {"auto": "가끔 (몇 통에 한 번)", "always": "늘", "never": "붙이지 않음"}
 
 
 def as_markdown(text: str) -> str:
@@ -41,6 +48,23 @@ def show_fixes(reply: data_shapes.Reply) -> None:
             st.warning(warning)
 
 
+def show_photo_and_memory(run_dir) -> bool:
+    """7단계가 그린 사진(있으면) 한 줄과 9단계 편지 기억이 한 일 한 줄. 사진을 붙였으면 True.
+
+    사진은 8단계가 편지지 글 사이에 붙였으므로 여기서 따로 크게 보여 주지 않는다 (아래 '답장 이미지'를 펼쳐 보여 준다).
+    """
+    photo = run_folder.read(run_dir, "photo.json") if (run_dir / "photo.json").is_file() else None
+    taped = bool(photo is not None and photo.wanted and photo.file and (run_dir / photo.file).is_file())
+    if taped:
+        back = f', 사진 뒷면 글 "{as_markdown(photo.caption)}"' if photo.caption else ""
+        st.caption(f"사진: 편지지 글 사이에 붙였다. 그린 것: {as_markdown(photo.made_by)}{back}. 아래 '답장 이미지'에서 본다")
+    talk = run_folder.read(run_dir, "talk.json") if (run_dir / "talk.json").is_file() else None
+    if talk is not None and talk.thread:
+        closed = f", 닫은 카드 {len(talk.closed)}장" if talk.closed else ""
+        st.caption(f"편지 기억: 묶음 {talk.thread}의 {talk.exchange.n}번째 편지로 쌓았다. 대화 카드 {len(talk.exchange.cards)}장{closed}")
+    return taped
+
+
 def show_reply(run_dir) -> None:
     """답장을 편지 모양으로, 그 아래 자동 점검과 기록. 중간에 멈췄으면 멈춘 곳과 까닭."""
     log = run_folder.read(run_dir, "run.json")
@@ -52,7 +76,8 @@ def show_reply(run_dir) -> None:
             break
     else:
         with st.container(border=True):
-            st.markdown(as_markdown(step7_render_handwriting.compose(run_dir)))
+            st.markdown(as_markdown(step8_render_handwriting.compose(run_dir)))
+        taped = show_photo_and_memory(run_dir)
         marks = [
             f":{'green' if result.ok else 'red'}-background[{'○' if result.ok else '×'} {as_markdown(result.label)}]"
             for result in reply_checks.check(run_dir)
@@ -61,7 +86,7 @@ def show_reply(run_dir) -> None:
         show_fixes(run_folder.read(run_dir, "reply.json"))
         jpg = run_dir / reply_jpg.FILENAME
         if jpg.is_file():
-            with st.expander(f"답장 이미지 ({jpg.name})"):
+            with st.expander(f"답장 이미지 ({jpg.name})", expanded=taped):  # 사진을 붙였으면 펼쳐서 편지지 위의 사진을 바로 보인다
                 st.image(str(jpg), width="stretch")
             st.download_button(
                 "답장 JPG 저장",
@@ -100,10 +125,29 @@ with left:
     fake = st.toggle("가짜 모드 (Claude 대신 예시 답, 무료)", value=not config.has_api_key())
     if not fake and not config.has_api_key():
         st.warning("API 키가 없다. inkback\\.env에 넣거나 가짜 모드를 켠다.")
+    remember = st.toggle(
+        "앞의 편지 이어 쓰기 (편지 묶음)", value=True, help="켜면 같은 묶음의 앞 편지를 부모가 기억하고, 이번 편지도 묶음에 쌓인다. 끄면 한 번짜리 편지"
+    )
+    thread = letter_thread.default_name(family.family_id, fake) if remember else ""
+    if thread:
+        count = len(letter_thread.load(thread).exchanges)
+        st.caption(f"묶음 {thread}: 지금까지 {count}번 주고받았다. 이번이 {count + 1}번째 편지" + (" (처음 받는 편지)" if not count else ""))
+    photo_modes = list(PHOTO_LABEL)
+    photo = st.radio(
+        "그 시절 사진 붙이기",
+        photo_modes,
+        index=photo_modes.index(config.PHOTO_MODE) if config.PHOTO_MODE in photo_modes else 0,
+        format_func=PHOTO_LABEL.get,
+        horizontal=True,
+    )
+    if photo != "never" and not (fake or config.has_image_key()):
+        st.caption("이미지 모델 키(GEMINI_API_KEY)가 없어 사진 대신 사진 자리(장면 글)를 그린다.")
+    elif photo != "never" and not fake:
+        st.caption("사진을 붙이는 답장은 이미지 모델을 한 번 더 부른다 (한 장에 돈이 든다).")
 
     if st.button("답장 받기", type="primary", width="stretch"):
-        settings = data_shapes.Settings(fake=fake)
-        request = data_shapes.Request(family_id=family.family_id, child_age=age, source="studio", settings=settings)
+        settings = data_shapes.Settings(fake=fake, photo=photo)
+        request = data_shapes.Request(family_id=family.family_id, child_age=age, source="studio", settings=settings, thread=thread)
         try:
             run_dir = run_folder.create(request, family, letter_text=text)
         except (OSError, ValueError) as error:

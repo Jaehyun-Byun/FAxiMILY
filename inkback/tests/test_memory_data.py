@@ -108,5 +108,5 @@ def test_people_met_later_have_names(family_id, person_id):
 
 @pytest.mark.parametrize("family_id", DEMO)
 def test_signature_is_not_in_the_style(family_id):
-    """서명("스물세 살의 엄마가")은 7단계가 편지 끝에 붙인다. 문체에 적으면 답장 본문에도 들어가 두 번 서명한다."""
+    """서명("1997년, 스물셋의 미정이가")은 8단계가 편지 끝에 붙인다. 문체에 적으면 답장 본문에도 들어가 두 번 서명한다."""
     assert not [rule for rule in materials_loader.load_family(family_id).voice.style if "서명" in rule]

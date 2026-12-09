@@ -9,6 +9,7 @@ Data_families(demo)/<id>_<이름>/     profile.json, voice.json, memories.json  
 Data_families(real)/<id>_<이름>/      진짜 가족. 모양은 같고 Git에 올라가지 않는다
 Data_era/                            era_events.json, era_terms.json  ->  data_shapes.EraEvent, EraTerm
                                      era_speech.json(그 무렵 또래 말)  ->  data_shapes.EraSpeech
+                                     era_songs.json(가요 순위 1위), era_culture.json(라디오, 텔레비전, 영화, 물건)  ->  data_shapes.EraCulture
 Sample_input_letters/<id>_<제목>.txt   머리말(family, age, avoid), --- 줄, 본문  ->  data_shapes.LetterFile
                                      같은 이름의 사진(<id>_<제목>.jpg 등)을 두면 손글씨 사진 편지가 되고, 본문은 사진 속 글의 정답이 된다
 prompting/                           Claude에게 주는 지시문 (prompting/README.md)
@@ -123,6 +124,22 @@ def load_era_speech() -> list[data_shapes.EraSpeech]:
     return sorted(speech, key=lambda item: item.since)
 
 
+def load_era_culture() -> list[data_shapes.EraCulture]:
+    """그 무렵 노래와 방송 (Data_era/era_songs.json, era_culture.json). 날짜 순으로 돌려준다. 파일이 없으면 빈 목록.
+
+    era_songs.json은 scripts/era_songs_from_wiki.py가 위키백과의 가요 순위 1위 목록으로 만들고,
+    era_culture.json(라디오, 텔레비전, 영화, 물건, 장소)은 사람이 출처와 함께 적는다.
+    """
+    items = []
+    for name in ("era_songs.json", "era_culture.json"):
+        items += _validate_list(data_shapes.EraCulture, _read_optional(config.ERA_DIR / name), name)
+    keys = [(item.kind, item.name, item.by, item.since) for item in items]
+    repeated = sorted({f"{kind} {name} ({by}, {since})" for kind, name, by, since in keys if keys.count((kind, name, by, since)) > 1})
+    if repeated:
+        raise ValueError(f"노래와 방송이 겹친다: {', '.join(repeated)}")
+    return sorted(items, key=lambda item: item.since)
+
+
 def family_label(family_id: str) -> str:
     """"p01 박선영(엄마), 민지". 가족을 읽지 못하면 그렇다고 붙인다."""
     try:
@@ -198,9 +215,11 @@ def start_run(
     settings: data_shapes.Settings | None = None,
     photo: bool = False,
     source: str = "sim",
+    thread: str = "",
 ) -> Path:
     """시험 편지로 새 실행 폴더를 만든다. 자녀 나이는 바꿔 볼 수 있고, photo=True면 글 대신 사진을 넣는다.
-    편지의 avoid(답장에 나오면 안 되는 말)는 주문서에 옮겨 자동 점검이 쓴다."""
+    편지의 avoid(답장에 나오면 안 되는 말)는 주문서에 옮겨 자동 점검이 쓴다.
+    thread(편지 묶음 이름)를 주면 같은 묶음의 앞 편지를 이어 받는다 (지시서 v5). 비우면 한 번짜리 편지다."""
     request = data_shapes.Request(
         family_id=letter.family_id,
         child_age=child_age or letter.child_age,
@@ -208,6 +227,7 @@ def start_run(
         letter_id=letter.letter_id,
         avoid=letter.avoid,
         settings=settings or data_shapes.Settings(),
+        thread=thread,
     )
     family = load_family(letter.family_id)
     if photo or not letter.text:
@@ -218,7 +238,7 @@ def start_run(
 
 
 def reply_prompts() -> list[str]:
-    """고를 수 있는 답장 지시서 이름: prompting/ 안의 reply_*.txt (reply_v1.txt ~ reply_v4.txt)."""
+    """고를 수 있는 답장 지시서 이름: prompting/ 안의 reply_*.txt (reply_v1.txt ~ reply_v5.txt)."""
     return sorted(path.name for path in config.PROMPTING_DIR.glob("reply_*.txt"))
 
 

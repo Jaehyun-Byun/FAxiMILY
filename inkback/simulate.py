@@ -11,11 +11,17 @@ python simulate.py s01 --fake          가짜 모드: Claude 대신 예시 답�
 python simulate.py s05 --photo --read  손글씨 사진을 1단계에서 읽기만 하고, 읽은 글을 정답과 맞춰 본다 (Claude 1번)
 python simulate.py s05 --photo         손글씨 사진으로 끝까지 (Claude 2번: 사진 읽기, 답장 쓰기)
 python simulate.py "엄마 나 잠이 안 와" --family p01 --age 25      직접 쓴 편지
+python simulate.py "미정아 또 썼어" --family p02 --thread p02 --fake   편지 묶음 p02로 이어 보낸다 (부모가 앞의 편지를 기억한다)
+python simulate.py s01 --attach always --fake  답장에 그 시절 사진을 늘 붙인다 (auto: 몇 통에 한 번, never: 붙이지 않는다)
 
 사진 편지: Sample_input_letters/에 머리말 파일(s11_내편지.txt)과 같은 이름의 사진(s11_내편지.jpg)을 둔다.
 머리말 파일의 --- 아래에 사진 속 글을 쳐 두면, 그 글을 정답 삼아 읽은 글과 맞춰 본다 (비워 둬도 된다).
 
-더 고르기: --age 자녀 나이, --prompt 지시서 (v4 또는 reply_v4.txt, 예전 것과 비교하려면 v3, v2, v1), --effort 생각 깊이
+편지 묶음(--thread): 같은 이름으로 보낸 편지는 out/threads/<이름>/thread.json에 쌓이고(9단계 편지 기억), 다음 편지의
+부모는 앞의 편지를 기억한다. 주지 않으면 쌓지 않는 한 번짜리 편지다. 한 묶음에는 한 가족의 편지만 넣는다.
+묶음을 보고 지우기: python letter_thread.py list / show p02 / reset p02
+
+더 고르기: --age 자녀 나이, --prompt 지시서 (v5 또는 reply_v5.txt, 예전 것과 비교하려면 v4, v3, v2, v1), --effort 생각 깊이
 지시서와 지시문 부품은 prompting/에 있다 (prompting/README.md). 고친 뒤 --dry로 지시문만 만들어 보면 무료다.
 답장 아래의 '점검'은 자동 점검(reply_checks.py), '검증'은 6단계 근거 검증이 고친 문장과 못 고친 것이다.
 실행 폴더는 out/runs/에 남는다. studio의 '단계 보기'에서 같은 실행을 열어 단계마다 볼 수 있다.
@@ -36,11 +42,12 @@ import claude_api
 import reply_checks
 import reply_jpg
 import config
+import letter_thread
 import materials_loader
 import run_engine
 import run_folder
 import data_shapes
-from steps import ALL_STEPS, step7_render_handwriting
+from steps import ALL_STEPS, step8_render_handwriting
 from steps import step2_decide_parent_age
 
 SHOW_DIFFS = 10  # 정답과 다른 곳을 몇 곳까지 보여 줄까
@@ -67,6 +74,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fake", action="store_true", help="가짜 모드: Claude 대신 예시 답을 쓴다 (API 없음)")
     parser.add_argument("--prompt", metavar="지시서", help="답장 지시서 (예: v4, v3, reply_v1.txt)")
     parser.add_argument("--effort", choices=get_args(data_shapes.Effort), help="답장을 쓸 때 생각 깊이")
+    parser.add_argument("--thread", metavar="이름", default="", help="편지 묶음 이름. 같은 묶음으로 이어 보내면 부모가 앞의 편지를 기억한다")
+    parser.add_argument(
+        "--attach", choices=("auto", "always", "never"), help="답장에 그 시절 사진을 붙일까 (기본은 .env의 INKBACK_PHOTO, 없으면 auto)"
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -125,8 +136,10 @@ def verify_lines(reply: data_shapes.Reply) -> list[str]:
 
 
 def _settings(args) -> data_shapes.Settings:
-    """명령줄의 --prompt, --effort, --fake를 실행 설정으로. 안 준 것은 .env의 기본값."""
+    """명령줄의 --prompt, --effort, --fake, --attach를 실행 설정으로. 안 준 것은 .env의 기본값."""
     values = {"fake": args.fake}
+    if args.attach:
+        values["photo"] = args.attach
     if args.prompt:
         name = args.prompt if args.prompt.endswith(".txt") else f"reply_{args.prompt}.txt"
         if name not in materials_loader.reply_prompts():
@@ -147,14 +160,20 @@ def _jobs(args, settings: data_shapes.Settings) -> list[Job]:
         age = args.age or family.child_age_on(date.today())
         if age is None:
             raise ValueError(f"가족 {args.family}의 자녀 생일이 없다. --age를 준다")
-        request = data_shapes.Request(family_id=family.family_id, child_age=age, source="sim", settings=settings)
+        _check_thread(args.thread, family.family_id)
+        request = data_shapes.Request(family_id=family.family_id, child_age=age, source="sim", settings=settings, thread=args.thread)
         return [Job("직접 쓴 편지", partial(run_folder.create, request, family, letter_text=" ".join(args.letters)))]
 
     every = args.letters == ["all"]
     paths = materials_loader.list_letters() if every else [materials_loader.find_letter(key) for key in args.letters]
+    letters = [materials_loader.load_letter(path) for path in paths]
+    families = sorted({letter.family_id for letter in letters})
+    if args.thread and len(families) > 1:
+        raise ValueError(f"한 묶음(--thread)에는 한 가족의 편지만 넣는다. 고른 편지의 가족: {', '.join(families)}")
+    if families:
+        _check_thread(args.thread, families[0])
     jobs = []
-    for path in paths:
-        letter = materials_loader.load_letter(path)
+    for path, letter in zip(paths, letters):
         photo = args.photo or not letter.text  # 본문 없이 사진만 둔 편지는 늘 사진으로
         if photo and letter.photo is None:
             if every:
@@ -164,12 +183,23 @@ def _jobs(args, settings: data_shapes.Settings) -> list[Job]:
                 f"{path.stem}에는 사진이 없다. Sample_input_letters/에 {path.stem}.jpg처럼 같은 이름으로 넣는다 "
                 f"({kinds} 파일. 아이폰의 HEIC 사진은 JPG로 바꿔 넣는다)"
             )
-        make = partial(materials_loader.start_run, letter, child_age=args.age, settings=settings, photo=photo, source="sim")
+        make = partial(
+            materials_loader.start_run, letter, child_age=args.age, settings=settings, photo=photo, source="sim", thread=args.thread
+        )
         label = f"{path.stem} [사진]" if photo else path.stem
         jobs.append(Job(label, make, photo=photo, answer=letter.text if photo else ""))
     if not jobs:
         raise ValueError("사진이 있는 시험 편지가 없다")
     return jobs
+
+
+def _check_thread(thread: str, family_id: str) -> None:
+    """이미 있는 묶음이 다른 가족의 것이면 실행 폴더를 만들기 전에 멈춘다 (한 묶음에는 한 가족의 편지만)."""
+    if not thread:
+        return
+    owner = letter_thread.load(letter_thread.check_name(thread)).family_id
+    if owner and owner != family_id:
+        raise ValueError(f"묶음 {thread}은(는) 가족 {owner}의 편지 묶음이다. 가족 {family_id}의 편지는 다른 묶음 이름으로 보낸다")
 
 
 def _check_key(args, jobs: list[Job]) -> None:
@@ -211,8 +241,9 @@ def _report(run_dir: Path, results: list, *, until: int | None, answer: str = ""
     elif until == 4:
         lines.append(run_folder.read(run_dir, "prompt.txt").rstrip())
     else:
-        lines += [step7_render_handwriting.compose(run_dir), "", "점검  " + reply_checks.line(reply_checks.check(run_dir))]
+        lines += [step8_render_handwriting.compose(run_dir), "", "점검  " + reply_checks.line(reply_checks.check(run_dir))]
         lines += verify_lines(run_folder.read(run_dir, "reply.json"))
+        lines += _enclosed_and_remembered(run_dir)
     if not stopped and until != 1 and (note := _photo_note(run_dir, answer)):
         lines.append(note)
     record = _read_record(run_dir) if until == 1 else run_folder.summary(run_dir)
@@ -240,6 +271,27 @@ def _reading(run_dir: Path, answer: str) -> list[str]:
     lines += [f"  - {diff}" for diff in diffs[:SHOW_DIFFS]]
     if len(diffs) > SHOW_DIFFS:
         lines.append(f"  - 그 밖에 {len(diffs) - SHOW_DIFFS}곳")
+    return lines
+
+
+def _enclosed_and_remembered(run_dir: Path) -> list[str]:
+    """7단계 사진 부록과 9단계 편지 기억이 한 일 한 줄씩.
+
+    동봉  사진 한 장 ('97 12 24, 대역 (사진 자리)) 뒷면 "학교 앞 분식집에서"   <- 사진을 붙였으면
+    기억  묶음 p02의 3번째 편지로 쌓았다. 대화 카드 4장, 닫은 카드 1장           <- 묶음이 있으면 (없으면 한 번짜리라 쌓지 않았다)
+    """
+    lines = []
+    photo = run_folder.read(run_dir, "photo.json") if (run_dir / "photo.json").is_file() else None
+    if photo is not None and photo.wanted:
+        how = ", ".join(text for text in (photo.date_stamp, photo.made_by) if text)
+        lines.append(f'동봉  사진 한 장 ({how}) 뒷면 "{photo.caption}"' + (f"  {run_dir / photo.file}" if photo.file else ""))
+    talk = run_folder.read(run_dir, "talk.json") if (run_dir / "talk.json").is_file() else None
+    if talk is not None:
+        if talk.thread:
+            closed = f", 닫은 카드 {len(talk.closed)}장" if talk.closed else ""
+            lines.append(f"기억  묶음 {talk.thread}의 {talk.exchange.n}번째 편지로 쌓았다. 대화 카드 {len(talk.exchange.cards)}장{closed}")
+        else:
+            lines.append("기억  한 번짜리 편지라 쌓지 않았다 (--thread로 묶음 이름을 주면 이어진다)")
     return lines
 
 
