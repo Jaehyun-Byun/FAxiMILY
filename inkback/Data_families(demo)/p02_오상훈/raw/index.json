@@ -1,0 +1,4 @@
+[
+  {"id": "persona_doc", "file": "persona_source.md", "kind": "페르소나 문서", "title": "개요와 페르소나 2, 오상훈 (1971년생)", "collected_on": "2026-12-05", "note": "2026-12-10에 오상훈을 김미정(p01)의 남편, 서윤의 아빠로 고쳐 다시 썼다 (남자, 군대, 은행 퇴출 뒤 서울 녹음실). 기억 카드의 source_text는 이 파일의 문장을 그대로 옮긴 것이다"},
+  {"id": "augmented", "file": "augmented.md", "kind": "증강", "title": "그해 있을 법한 일로 지어 넣은 기억 카드 (인터뷰 아님)", "collected_on": "2026-12-10", "note": "augment_cards로 만들고, 2026-12-10에 아빠 시점으로 고쳐 썼다. 진짜 기록과 가르려고 카드 tags에 '증강'을 단다"}
+]

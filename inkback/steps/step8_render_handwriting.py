@@ -61,7 +61,7 @@ def run(run_dir: Path) -> Path:
     run_folder.write(run_dir, "reply.md", compose(run_dir) + "\n")
 
     seed = letter_paper.seed_of(run_dir.name)
-    paper = letter_paper.paper_for(persona.year)
+    paper = letter_paper.with_hand(letter_paper.paper_for(persona.year), family.family_id)  # 한 사람은 늘 같은 글씨체 (2026-12-10)
     if config.PAPER == "sheet":
         paper = letter_paper.on_sheet(paper, seed)  # Gemini가 그린 그 시대 빈 편지지 (2026-12-10)
     picture = enclosed_photo(run_dir, photo)
@@ -80,7 +80,8 @@ def run(run_dir: Path) -> Path:
     pages, texts, spot = letter_paper.draw(letter, paper, seed)
     settings = run_folder.read(run_dir, "request.json").settings if (run_dir / "request.json").exists() else data_shapes.Settings()
     if paper_restyle.wanted(settings):
-        pages, report = paper_restyle.restyle_pages(pages, texts, year=persona.year, age=persona.parent_age)
+        who = "man" if family.relation == "아빠" else "woman"
+        pages, report = paper_restyle.restyle_pages(pages, texts, year=persona.year, age=persona.parent_age, who=who)
         (run_dir / "restyle.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     letter_paper.stack(pages).save(path, format="JPEG", quality=90)
     if paper.sheet:  # 팩스도 다 그린(다듬은) 편지지에서 글씨만 남긴다

@@ -1,0 +1,15 @@
+[
+  {"id": "father", "name": "아버지", "relation": "아버지", "called": "아버지", "to_child": "친할아버지", "roles": [{"role": "시내버스 운전기사", "to_child": "친할아버지"}, {"since": "1998-03-15", "role": "버스 운전을 그만두고 어머니 가게를 돕는다", "to_child": "친할아버지"}], "about": "청주 사람. 말이 없다"},
+  {"id": "mother", "name": "어머니", "relation": "어머니", "called": "엄마", "to_child": "친할머니", "about": "육거리시장에서 채소 가게를 한다"},
+  {"id": "brother1", "name": "큰 남동생", "relation": "남동생", "called": "큰 남동생", "to_child": "큰삼촌", "about": "남동생 둘 중 위"},
+  {"id": "brother2", "name": "작은 남동생", "relation": "남동생", "called": "작은 남동생", "to_child": "작은삼촌", "about": "남동생 둘 중 아래"},
+  {"id": "sister", "name": "여동생", "relation": "여동생", "called": "여동생", "to_child": "고모", "about": "하나뿐인 여동생"},
+  {"id": "aunt", "name": "이모", "relation": "이모", "called": "이모", "to_child": "이모할머니", "about": "서울에 산다"},
+  {"id": "cousin", "name": "이종사촌", "relation": "이종사촌", "called": "사촌", "to_child": "아빠 이종사촌", "about": "서울에 사는 이모의 자식"},
+  {"id": "regulars", "name": "단골 할머니들", "relation": "창구 단골 손님", "called": "할머니들", "first_met": "1990-01-08", "first_met_precision": "month", "about": "충청은행 지점 창구의 단골 할머니들"},
+  {"id": "boss", "name": "녹음실 사장", "relation": "은행 시절 선배", "called": "형님", "first_met": "1990-01-08", "first_met_precision": "month", "roles": [{"since": "1990-01-08", "role": "은행 지점 선배"}, {"since": "1998-09-01", "role": "서울 마포 녹음실 사장. 은행을 나온 그를 실장으로 불러 줬다"}], "about": "은행 시절 선배. 먼저 은행을 나와 마포에 녹음실을 차렸다"},
+  {"id": "mijeong", "name": "김미정", "relation": "아내", "called": "미정 씨", "names": ["김미정", "미정"], "first_met": "1998-09-15", "first_met_precision": "season", "roles": [{"since": "1998-09-15", "role": "녹음실에 자주 오는 음반회사 기획팀 신입"}, {"since": "1998-10-10", "role": "여자친구"}, {"since": "2000-04-15", "role": "아내", "to_child": "네 엄마"}], "about": "세 살 아래. 말이 빠르고 웃음이 많다. 걱정이 많지만 금방 웃는다"},
+  {"id": "father_in_law", "name": "장인어른", "relation": "장인", "called": "장인어른", "to_child": "외할아버지", "first_met": "2000-02-15", "first_met_precision": "month", "roles": [{"since": "2000-02-15", "role": "미정 씨 아버지 (결혼 전 인사를 드렸다)"}, {"since": "2000-04-15", "role": "장인어른", "to_child": "외할아버지"}], "about": "망원동에서 인쇄소를 한다"},
+  {"id": "mother_in_law", "name": "장모님", "relation": "장모", "called": "장모님", "to_child": "외할머니", "first_met": "2000-02-15", "first_met_precision": "month", "roles": [{"since": "2000-02-15", "role": "미정 씨 어머니 (결혼 전 인사를 드렸다)"}, {"since": "2000-04-15", "role": "장모님", "to_child": "외할머니"}], "about": "망원동에 사는 전업주부"},
+  {"id": "seoyun", "name": "서윤", "relation": "딸", "called": "서윤이", "to_child": "너", "first_met": "2000-09-15", "first_met_precision": "season", "roles": [{"since": "2000-09-15", "role": "아내 배 속의 아기", "to_child": "너"}, {"since": "2001-03-06", "role": "딸", "to_child": "너"}], "about": "이 편지를 쓴 자녀"}
+]

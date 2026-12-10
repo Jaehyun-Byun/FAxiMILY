@@ -6,29 +6,8 @@
   {"id": "eunju", "name": "은주", "relation": "대학 친구", "called": "은주", "names": ["은주"], "first_met": "1993-03-02", "first_met_precision": "month", "about": "국문과 같은 과 친구"},
   {"id": "ceo", "name": "사장", "relation": "회사 사장", "called": "사장님", "first_met": "1997-03-03", "first_met_precision": "month", "about": "마포 음반회사의 사장"},
   {"id": "team_lead", "name": "팀장", "relation": "회사 상사", "called": "팀장님", "first_met": "1997-03-03", "first_met_precision": "month", "about": "음반회사 기획팀 팀장"},
-  {"id": "jung", "name": "정 대리", "relation": "회사 선배", "called": "정 대리님", "names": ["정 대리"], "first_met": "1997-03-03", "first_met_precision": "month",
-   "roles": [
-     {"since": "1997-03-03", "role": "일을 가장 많이 가르쳐 준 기획팀 선배"},
-     {"since": "1997-12-19", "role": "IMF 때 회사를 떠난 선배. 떠나는 날 자기 수첩을 주고 갔다"}
-   ],
-   "about": "기획팀 선배"},
-  {"id": "taeho", "name": "한태호", "relation": "남편", "called": "태호 씨", "names": ["한태호", "태호"], "first_met": "1998-04-15", "first_met_precision": "season",
-   "roles": [
-     {"since": "1998-04-15", "role": "녹음실에서 만난 음향 엔지니어"},
-     {"since": "1998-05-10", "role": "남자친구"},
-     {"since": "2000-04-15", "role": "남편", "to_child": "네 아빠"}
-   ],
-   "about": "음향 엔지니어. 두 살 많고 말수가 적다"},
-  {"id": "mother_in_law", "name": "시어머니", "relation": "시어머니", "called": "어머님", "to_child": "친할머니", "first_met": "2000-02-15", "first_met_precision": "season",
-   "roles": [
-     {"since": "2000-02-15", "role": "태호 씨 어머니 (결혼 전 인사를 드렸다)"},
-     {"since": "2000-04-15", "role": "시어머니", "to_child": "친할머니"}
-   ],
-   "about": "태호 씨의 어머니"},
-  {"id": "seoyun", "name": "서윤", "relation": "딸", "called": "서윤이", "to_child": "너", "first_met": "2000-09-15", "first_met_precision": "season",
-   "roles": [
-     {"since": "2000-09-15", "role": "배 속의 아기", "to_child": "너"},
-     {"since": "2001-03-06", "role": "딸", "to_child": "너"}
-   ],
-   "about": "이 편지를 쓴 자녀"}
+  {"id": "jung", "name": "정 대리", "relation": "회사 선배", "called": "정 대리님", "names": ["정 대리"], "first_met": "1997-03-03", "first_met_precision": "month", "roles": [{"since": "1997-03-03", "role": "일을 가장 많이 가르쳐 준 기획팀 선배"}, {"since": "1997-12-19", "role": "IMF 때 회사를 떠난 선배. 떠나는 날 자기 수첩을 주고 갔다"}], "about": "기획팀 선배"},
+  {"id": "sanghun", "name": "오상훈", "relation": "남편", "called": "상훈 씨", "names": ["오상훈", "상훈"], "first_met": "1998-09-15", "first_met_precision": "season", "roles": [{"since": "1998-09-15", "role": "회사가 자주 쓰던 마포 녹음실의 새 실장"}, {"since": "1998-10-10", "role": "남자친구"}, {"since": "2000-04-15", "role": "남편", "to_child": "네 아빠"}], "about": "세 살 많고 말수가 적다. 청주 사람으로 은행을 다니다 은행이 퇴출되면서 서울에 왔다"},
+  {"id": "mother_in_law", "name": "시어머니", "relation": "시어머니", "called": "어머님", "to_child": "친할머니", "first_met": "2000-02-15", "first_met_precision": "season", "roles": [{"since": "2000-02-15", "role": "상훈 씨 어머니 (결혼 전 청주에 인사를 드렸다)"}, {"since": "2000-04-15", "role": "시어머니", "to_child": "친할머니"}], "about": "상훈 씨의 어머니. 청주 육거리시장에서 채소 가게를 한다"},
+  {"id": "seoyun", "name": "서윤", "relation": "딸", "called": "서윤이", "to_child": "너", "first_met": "2000-09-15", "first_met_precision": "season", "roles": [{"since": "2000-09-15", "role": "배 속의 아기", "to_child": "너"}, {"since": "2001-03-06", "role": "딸", "to_child": "너"}], "about": "이 편지를 쓴 자녀"}
 ]

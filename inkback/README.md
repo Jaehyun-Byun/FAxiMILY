@@ -154,6 +154,8 @@ out/threads/<묶음>/thread.json                   주고받은 편지와 대화
 
 글씨는 글꼴을 한 자씩 흔들어 쓴다: 기울기, 크기, 잉크 진하기(펜 누르는 힘), 1990년대 볼펜은 가끔 볼펜 똥, 편지 한 통에 많아야 두 번은 쓰다 만 글자를 두 줄로 긋고 다시 쓴다. 종이는 시대마다 누렇게 바랜 정도가 다르다. 글꼴은 `C:\Windows\Fonts`와 사용자 글꼴 폴더에서 찾는다. 한컴, HY 글꼴은 한글(워드프로세서)을 깔면 생기는 글꼴이라 저장소에 넣지 않고 이름으로만 찾고, 없으면 다음 글꼴로 넘어간다. 하나로 정하려면 `.env`의 `INKBACK_HAND_FONT`. `scripts/check_setup.py`가 편지지마다 어느 글꼴을 찾았는지 보여 준다.
 
+**사람마다 글씨체 (2026-12-10)**: 답장하는 사람마다 `fonts/`에 넣은 나눔손글씨 다섯 가지(강인한 위로, 대광유리, 맛있는체, 무궁화, 미래나무) 가운데 하나를 정해 두고, 그 사람의 편지는 시대가 바뀌어도, 장이 넘어가도, 사진 밑 작은 글씨까지 늘 그 글씨체로 쓴다. 누가 어느 글꼴인지는 `fonts/hands.json`에 적는다 (지금은 김미정 p01은 맛있는체, 이순영 p02는 강인한 위로). 적지 않은 가족은 가족 id로 다섯 가지 가운데 하나를 고정해서 고른다. 시대 글꼴은 그 글씨체에 없는 글자를 쓸 때만 쓴다. Gemini 다듬기도 글씨 모양은 그대로 두고 펜 느낌만 입히게 했다. 나눔손글씨는 무료 글꼴이라 저장소에 넣어도 된다.
+
 **Gemini 편지지와 손글씨 다듬기 (2026-12-10부터 기본)**: 위 표의 편지지는 코드가 그린 것이다. 지금은 그 대신 Gemini가 그린 그 시대 빈 편지지 그림(`letter_papers/`) 위에 쓰고, 다 쓴 장을 Gemini로 한 번 더 다듬어 진짜 볼펜 손글씨처럼 만든다.
 
 | 순서 | 하는 일 | 파일 |
@@ -534,7 +536,7 @@ avoid: 휴대폰, 스마트폰
 | 대화 카드 뽑기 | `prompting/talk_prompting.txt` (9단계). 한 번에 많아야 몇 장은 `steps/step9_remember_letters.py`의 `MAX_CARDS`, 다음 편지에 넘기는 수는 `steps/step3_search_memories.py`의 `TALK_LIMIT` |
 | 그 무렵 노래와 방송 | `Data_era/era_culture.json`, `era_songs.json` (위의 "그 시절 자료"). 종류마다 몇 개까지는 `answer_moment.py`의 `CULTURE_LIMITS` |
 | 사진 장면과 뒷면 글 | `prompting/photo_prompting.txt`. 그림의 시대 느낌(카메라, 필름)은 `steps/step7_attach_photo.py`의 `ERA_LOOK`, 필름 색과 날짜 도장은 `film_photo.py` |
-| 편지지와 글씨체 | `letter_paper.py`의 `PAPERS` (종이 색, 줄, 그림, 잉크 색, 날짜 쓰는 법, 글꼴 순서). 글꼴 하나로 정하기는 `.env`의 `INKBACK_HAND_FONT` |
+| 편지지와 글씨체 | `letter_paper.py`의 `PAPERS` (종이 색, 줄, 그림, 잉크 색, 날짜 쓰는 법, 글꼴 순서). 사람마다 글씨체는 `fonts/hands.json`. 글꼴 하나로 정하기는 `.env`의 `INKBACK_HAND_FONT` |
 | 편지지에 붙이는 사진 | `letter_paper.py`의 `PHOTO_SHARE`(사진 폭이 글 칸 폭의 몇 배), `PHOTO_BORDER`(흰 테두리), `PHOTO_GAP`(사진과 옆 글 사이), `PHOTO_OVERHANG`(오른쪽 여백으로 비어져 나가는 만큼), `PHOTO_TOP`(줄 윗선에서 내려 붙이는 만큼). 어느 문단 옆에 붙일지는 `_anchor` |
 | 편지글의 짜임 | `prompting/letter_style_prompting.txt` (첫머리, 쓰는 자리, 장면, 말하듯 쓰기, 지어 써도 되는 것, 끝인사) |
 | 위로하는 방식 | `prompting/empathy_v4_prompting.txt` (v3는 `empathy_prompting.txt`. 규칙마다 심리학, 상담학 근거를 설명 줄로 달았다) |

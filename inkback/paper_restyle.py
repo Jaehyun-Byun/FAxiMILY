@@ -32,15 +32,16 @@ ASPECT = "3:4"  # Gemini가 주는 세로 그림. 돌려받으면 편지지 크�
 
 PROMPT = (
     "This is a scanned handwritten Korean letter written in {year}. Make it look like a real photo-scan of a letter that a "
-    "{age}-year-old Korean woman actually wrote by hand with a ballpoint pen: natural pen pressure, slight ink blobs and skips, "
+    "{age}-year-old Korean {who} actually wrote by hand with a ballpoint pen: natural pen pressure, slight ink blobs and skips, "
     "strokes that connect a little, letters that sit naturally on the printed lines, faint indentation. Keep the paper, the "
     "printed lines, the decorations and any taped photo exactly as they are, in the same place. Keep the ink color. "
+    "Keep this handwriting style: the same letter shapes, slant, size and stroke thickness. Only make the strokes look like real pen. "
     "IMPORTANT: keep every Korean character, punctuation mark, line break and word exactly the same and in the same place. "
     "Do not add, remove or change any character. Do not add any new writing."
 )
 
 SAME_HAND = (
-    " The second image is page 1 of the same letter, already rewritten by the same woman. Write this page in exactly the same "
+    " The second image is page 1 of the same letter, already rewritten by the same person. Write this page in exactly the same "
     "handwriting as that page: the same letter shapes, slant, size, stroke thickness, pen and ink color. Only restyle the first image."
 )
 
@@ -61,17 +62,22 @@ def wanted(settings: data_shapes.Settings) -> bool:
     return config.RESTYLE and not settings.fake and config.has_image_key()
 
 
-def restyle_pages(pages: list[Image.Image], texts: list[str], *, year: int, age: int) -> tuple[list[Image.Image], list[dict]]:
-    """장마다 다듬고 확인한다. 돌려주는 것: 쓸 장들(다듬은 장 또는 다듬기 전 장)과 장마다의 보고."""
+def restyle_pages(
+    pages: list[Image.Image], texts: list[str], *, year: int, age: int, who: str = "woman"
+) -> tuple[list[Image.Image], list[dict]]:
+    """장마다 다듬고 확인한다. 돌려주는 것: 쓸 장들(다듬은 장 또는 다듬기 전 장)과 장마다의 보고.
+
+    who: 쓴 사람 ("woman" 또는 "man", 2026-12-10). 글씨 모양(글꼴)은 그대로 두고 펜 느낌만 입히라고 이른다 (한 사람은 늘 같은 글씨체).
+    """
     if not pages:
         return pages, []
-    first, report = _one(1, pages[0], texts[0], year=year, age=age, model_page=None)
+    first, report = _one(1, pages[0], texts[0], year=year, age=age, who=who, model_page=None)
     reports = [report]
     if report["used"] == "restyled" and len(pages) > 1:
         with ThreadPoolExecutor(max_workers=len(pages) - 1) as pool:
             rest = list(
                 pool.map(
-                    lambda job: _one(*job, year=year, age=age, model_page=first),
+                    lambda job: _one(*job, year=year, age=age, who=who, model_page=first),
                     zip(range(2, len(pages) + 1), pages[1:], texts[1:]),
                 )
             )
@@ -88,8 +94,10 @@ def restyle_pages(pages: list[Image.Image], texts: list[str], *, year: int, age:
     return done, reports
 
 
-def _one(number: int, page: Image.Image, text: str, *, year: int, age: int, model_page: Image.Image | None) -> tuple[Image.Image, dict]:
-    prompt = PROMPT.format(year=year, age=age)
+def _one(
+    number: int, page: Image.Image, text: str, *, year: int, age: int, who: str = "woman", model_page: Image.Image | None
+) -> tuple[Image.Image, dict]:
+    prompt = PROMPT.format(year=year, age=age, who=who)
     reference = [(_jpeg(page), "image/jpeg")]
     if model_page is not None:
         prompt += SAME_HAND

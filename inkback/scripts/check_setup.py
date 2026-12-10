@@ -59,6 +59,10 @@ for paper_key in letter_paper.PAPERS:
     hand = letter_paper.hand_for(paper_key)
     print(f"[정보] 손글씨 글꼴 {paper_key}  ({', '.join(hand.names)})")
 
+# 사람마다 글씨체 (2026-12-10): fonts/의 나눔손글씨 다섯 가지 가운데 한 사람에 하나
+missing = [name for name in letter_paper.HANDS if not (letter_paper.HAND_DIR / name).is_file()]
+report(not missing, "사람마다 글씨체", f"fonts/에 없는 글꼴: {', '.join(missing)}" if missing else f"{len(letter_paper.HANDS)}가지 (p01 {letter_paper.hand_of('p01')}, p02 {letter_paper.hand_of('p02')})")
+
 # 편지 묶음 (9단계 편지 기억, out/threads/)
 import letter_thread  # noqa: E402
 

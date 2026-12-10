@@ -127,3 +127,17 @@ def test_photo_on_paper_and_fax_without_extra_page():
     box = [left + round((center[0] - 60) * scale), round((center[1] - 40) * scale), left + round((center[0] + 60) * scale), round((center[1] + 40) * scale)]
     white = np.asarray(fax[0].crop(box).convert("L")) > 127
     assert (~white).sum() > white.size / 2  # 갈색 사진이 검은 점으로 찍혔다
+
+
+def test_each_person_keeps_one_hand():
+    """(2026-12-10) 답장하는 사람마다 fonts/의 나눔손글씨 하나를 정해 늘 그 글씨체로 쓴다. hands.json에 적은 사람은 그 글꼴."""
+    assert letter_paper.hand_of("p01") == "나눔손글씨 맛있는체.ttf"
+    assert letter_paper.hand_of("p02") == "나눔손글씨 강인한 위로.ttf"
+    assert letter_paper.hand_of("r07") == letter_paper.hand_of("r07") in letter_paper.HANDS  # 적지 않은 사람도 늘 같은 하나
+    assert all((letter_paper.HAND_DIR / name).is_file() for name in letter_paper.HANDS)
+    for year in (1985, 1997, 2004):  # 시대가 바뀌어도 같은 사람은 같은 글씨체
+        paper = letter_paper.with_hand(letter_paper.paper_for(year), "p02")
+        hand = letter_paper.hand_for(paper.key, hand=paper.hand)
+        assert hand.names[0] == "나눔손글씨 강인한 위로.ttf"
+        small = letter_paper.hand_for(paper.key, scale=letter_paper.CAPTION_SCALE, hand=paper.hand)
+        assert small.names[0] == hand.names[0]  # 사진 밑 작은 글씨도 같은 사람의 글씨

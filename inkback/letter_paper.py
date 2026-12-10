@@ -41,6 +41,10 @@ stack(images)                       여러 장을 위아래로 이어 한 장으
 한컴오피스를 깔면 들어오는 글꼴이라 나눠 줄 수 없어서 이 폴더에 넣지 않고 깔린 경로로만 쓴다.
 나눔손글씨 펜, 나눔바른펜, 말랑말랑체는 무료 글꼴이다. INKBACK_HAND_FONT에 글꼴 파일 경로를 적으면 시대와 상관없이 그것을 쓴다.
 글꼴에 없는 글자는 다음 글꼴로 쓰고, 다 없으면 reply_jpg의 글꼴 찾기로 넘어간다.
+
+사람마다 글씨체 (2026-12-10): 답장하는 사람마다 fonts/의 나눔손글씨 다섯 가지 가운데 하나를 정해 두고, 그 사람의 편지는
+늘 그 글씨체로 쓴다 (hand_of, with_hand). fonts/hands.json에 적은 사람은 그 글꼴, 적지 않은 사람은 가족 id로 하나를 고정해 고른다.
+시대 글꼴(PAPERS의 fonts)은 그 글씨체에 없는 글자를 쓸 때만 쓴다.
 """
 
 import hashlib
@@ -103,6 +107,7 @@ class Paper:
     aging: float = 0.2  # 바랜 정도 (0~1)
     blobs: float = 0.0  # 글자마다 볼펜 똥이 생길 확률
     slant: float = 1.2  # 글자 기울기 흔들림 (도)
+    hand: str = ""  # 답장하는 사람의 글씨체 파일 (fonts/). 있으면 시대 글꼴보다 앞에 둔다 (with_hand)
     sheet: str = ""  # Gemini가 그린 빈 편지지 그림 파일 (letter_papers/). 있으면 그 위에 쓴다 (on_sheet)
 
 
@@ -137,6 +142,34 @@ PAPERS = {
 
 SHEET_DIR = Path(__file__).resolve().parent / "letter_papers"  # 시대별 빈 편지지 그림과 줄 자리(papers.json)
 SHEET_INDENT = 14  # 편지지 줄 왼쪽 끝에서 글이 시작하는 곳 (px)
+
+# 사람마다 글씨체 (2026-12-10): 나눔손글씨 다섯 가지 (무료 글꼴, fonts/에 둔다)
+HAND_DIR = Path(__file__).resolve().parent / "fonts"
+HANDS = (
+    "나눔손글씨 강인한 위로.ttf",
+    "나눔손글씨 대광유리.ttf",
+    "나눔손글씨 맛있는체.ttf",
+    "나눔손글씨 무궁화.ttf",
+    "나눔손글씨 미래나무.ttf",
+)
+
+
+def hand_of(person: str) -> str:
+    """그 사람의 글씨체 파일 이름 (HANDS 가운데 하나). 한 사람은 늘 같은 글씨체를 쓴다.
+
+    fonts/hands.json에 {"p01": "나눔손글씨 맛있는체.ttf"}처럼 적은 사람은 그 글꼴, 적지 않은 사람은 이름(가족 id)으로 하나를 고정해 고른다.
+    """
+    index = HAND_DIR / "hands.json"
+    chosen = json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}
+    if chosen.get(person) in HANDS:
+        return chosen[person]
+    return HANDS[int(hashlib.sha1(person.encode("utf-8")).hexdigest(), 16) % len(HANDS)]
+
+
+def with_hand(paper: Paper, person: str) -> Paper:
+    """그 사람의 글씨체로 쓰는 편지지. 글꼴 파일이 fonts/에 없으면 paper 그대로 (시대 글꼴로 쓴다)."""
+    path = HAND_DIR / hand_of(person)
+    return replace(paper, hand=str(path)) if path.is_file() else paper
 
 
 def sheets(paper_key: str) -> list[dict]:
@@ -265,10 +298,10 @@ def _fit(path: Path, target: float) -> int:
 
 
 @lru_cache(maxsize=None)
-def hand_for(paper_key: str, scale: float = 1.0) -> Hand:
-    """시대의 글씨체. INKBACK_HAND_FONT가 있으면 그 글꼴을 맨 앞에 둔다."""
+def hand_for(paper_key: str, scale: float = 1.0, hand: str = "") -> Hand:
+    """글씨체. hand(그 사람의 글씨체 파일)가 맨 앞, 없으면 INKBACK_HAND_FONT, 그 뒤에 시대 글꼴."""
     paper = PAPERS[paper_key]
-    names = [os.getenv("INKBACK_HAND_FONT", "").strip()] + list(paper.fonts)
+    names = [hand.strip() or os.getenv("INKBACK_HAND_FONT", "").strip()] + list(paper.fonts)
     fonts, found = [], []
     for name in names:
         path = _find(name) if name else None
@@ -416,7 +449,7 @@ def _spot(photo: Snapshot, paragraphs: list[str], paper: Paper, hand: Hand, seed
     per_page = _per_page(paper)
     card = _card(photo.picture, width * PHOTO_SHARE, random.Random(seed + 99))
     photo_lines = math.ceil((card.height + PHOTO_TOP + 2) / paper.line)  # 사진 밑 글은 사진 바로 다음 줄에
-    small = hand_for(paper.key, scale=CAPTION_SCALE)
+    small = hand_for(paper.key, scale=CAPTION_SCALE, hand=paper.hand)
     text = photo.caption.strip()
     caption = _wrap(text, card.width - CAPTION_X - 10, small, 0, random.Random(seed + 5), [0]) if text else []
     caption = caption[:3]
@@ -523,7 +556,7 @@ def _wrap(
 
 def render(letter: Letter, paper: Paper, seed: int) -> list[Image.Image]:
     """편지지 여러 장 (RGB). 사진이 있으면 글 사이에 테이프로 붙인다."""
-    hand = hand_for(paper.key)
+    hand = hand_for(paper.key, hand=paper.hand)
     pages, spot = arrange(letter, paper, hand, seed)
     return [_page(rows, paper, hand, letter, seed, number, fax=False, spot=spot) for number, rows in enumerate(pages)]
 
@@ -533,7 +566,7 @@ def fax_pages(letter: Letter, paper: Paper, seed: int) -> list[Image.Image]:
 
     사진은 편지지와 같은 자리에 점으로 흑백을 나눠 찍는다 (사진 장이 따로 붙지 않는다).
     """
-    hand = hand_for(paper.key)
+    hand = hand_for(paper.key, hand=paper.hand)
     pages, spot = arrange(letter, paper, hand, seed)
     out = []
     for number, rows in enumerate(pages):
@@ -593,7 +626,7 @@ def _sheet_picture(path: str) -> Image.Image:
 
 def draw(letter: Letter, paper: Paper, seed: int) -> tuple[list[Image.Image], list[str], Spot | None]:
     """render와 같은 편지지 여러 장, 그리고 장마다 쓴 글(줄바꿈 그대로)과 사진 자리. 손글씨 다듬기(paper_restyle)가 쓴다."""
-    hand = hand_for(paper.key)
+    hand = hand_for(paper.key, hand=paper.hand)
     pages, spot = arrange(letter, paper, hand, seed)
     images = [_page(rows, paper, hand, letter, seed, number, fax=False, spot=spot) for number, rows in enumerate(pages)]
     texts = []
@@ -618,7 +651,7 @@ def fax_of(page: Image.Image, spot: Spot | None, paper: Paper) -> Image.Image:
 
 def _caption(ink: Image.Image, spot: Spot, paper: Paper, rng: random.Random) -> None:
     """사진 밑 글: 본문보다 작은 글씨로 사진 바로 밑에 쓰고, 그 왼쪽에 사진을 가리키는 손으로 그린 화살표를 긋는다."""
-    small = hand_for(paper.key, scale=CAPTION_SCALE)
+    small = hand_for(paper.key, scale=CAPTION_SCALE, hand=paper.hand)
     step = paper.line * CAPTION_SCALE
     photo_bottom = _photo_top(spot, paper) + spot.card.height
     start = paper.top + (spot.line + spot.photo_lines) * paper.line
