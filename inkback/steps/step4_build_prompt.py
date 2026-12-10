@@ -29,6 +29,7 @@ reply_v3, v4는 한 장짜리가 아니라 부품(persona_prompting.txt 등)을 
                       talk 3단계가 고른 대화 카드 한 줄씩 (열린 것은 "(아직 답하지 않았다)" 같은 표시),
                       closeness 주고받은 횟수에 따른 친한 정도, since_last 지난 답장에서 흐른 때
   7 사진 부록     (v5) photo 이번 답장에 그 시절 사진을 붙이나 (photo_wanted. 켜지면 [출력 형식]에 사진 칸이 붙는다)
+  8 받는 사람    (v5) child_gender 편지를 쓴 사람의 성별 (writer_gender: config.WRITER_GENDER, 없으면 child_relation), my_gender 답장하는 부모의 성별 (2026-12-10)
 그 나이의 스냅샷이 없는 가족(p99처럼)은 v2의 그날 칸이 비고, 답장 시점은 그해 전체("1990년")가 된다.
 """
 
@@ -50,6 +51,7 @@ INPUTS = ("request.json", "family.json", "history.json", "letter.json", "persona
 OUTPUT = "prompt.txt"
 PHASE = 1  # 개발 몇 단계에서 만드는지
 
+GENDER_OF = {"엄마": "여자", "아빠": "남자", "딸": "여자", "아들": "남자"}  # 부르는 말로 아는 성별 (v5 [받는 사람에게 맞추기])
 OTHER_PARENT = {"엄마": "아빠", "아빠": "엄마"}  # 답장을 쓰는 부모가 엄마면, 자녀의 다른 부모는 아빠
 
 # 주고받은 편지 (v5)
@@ -155,6 +157,9 @@ def run(run_dir: Path) -> Path:
         since_last=_since_last(history, persona, request.sent_on),
         # 7 사진 부록 (v5)
         photo=photo_wanted(request, history, letter.text),
+        # 8 받는 사람에게 맞추기 (v5, 2026-12-10): 편지를 쓴 사람과 답장하는 부모의 성별
+        child_gender=writer_gender(family),
+        my_gender=GENDER_OF.get(family.relation, ""),
     )
     return run_folder.write(run_dir, OUTPUT, text)
 
@@ -285,6 +290,16 @@ def _culture_lines(found: answer_moment.Culture, day: date) -> dict[str, list[st
         "films": [f"{item.name} (" + ", ".join(text for text in (item.by, item.detail, f"{ago(item)} 개봉") if text) + ")" for item in found.films],
         "things": [item.name + (f" ({', '.join(text for text in (item.by, item.detail) if text)})" if item.by or item.detail else "") for item in found.things],
     }
+
+
+def writer_gender(family: data_shapes.Family) -> str:
+    """편지를 쓴 사람(자녀)의 성별: "여자", "남자", 모르면 빈 글자 (v5, 2026-12-10).
+
+    config.WRITER_GENDER가 있으면 그것, 없으면 가족 데이터의 child_relation(딸이면 여자, 아들이면 남자).
+    """
+    if config.WRITER_GENDER in ("여자", "남자"):
+        return config.WRITER_GENDER
+    return GENDER_OF.get(family.child_relation, "")
 
 
 def photo_wanted(request: data_shapes.Request, history: data_shapes.History, letter_text: str) -> bool:

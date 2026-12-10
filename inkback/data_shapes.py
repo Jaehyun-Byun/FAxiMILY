@@ -527,6 +527,7 @@ class Exchange(Shape):
     letter: str = Field(min_length=1)  # 자녀 편지 글
     reply: str = Field(min_length=1)  # 답장 본문 (서명 빼고)
     photo_caption: str = ""  # 사진을 붙였으면 그 한 줄
+    paper: str = ""  # 이 답장을 쓴 편지지 이름 (2026-12-10, "1990s_1"이나 "1990s_man"). 다음 답장이 이어 쓸지 가린다
     cards: list[TalkCard] = []
 
 

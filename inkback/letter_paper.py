@@ -3,7 +3,9 @@
 """
 그 시절 편지지에 손글씨로 쓰기
 
-paper_for(year)                     그해의 편지지 (PAPERS 가운데 하나)
+paper_for(year, who)                그해의 편지지 (PAPERS 가운데 하나). who가 "man"이면 아빠에게 어울리는 무늬 없는 편지지
+pick_sheet(paper, seed, last, keep) 그린 빈 편지지 가운데 이번에 쓸 한 장 (keep이면 지난번 것을 이어 쓴다)
+on_sheet(paper, seed, last, keep)   그 한 장 위에 쓰는 편지지
 date_text(day, paper)               손으로 쓰는 날짜: 1980년대 "1985년 3월 20일", 그 뒤 "1997. 9. 9."
 Letter(body, sign, ps, date, photo) 편지지에 쓸 것. 날짜 자리는 시대마다 다르다 (1990년대 노트는 맨 위 Date. 칸)
 Snapshot(picture, caption, scene)   편지지에 붙일 사진 한 장 (Letter.photo)
@@ -16,6 +18,15 @@ stack(images)                       여러 장을 위아래로 이어 한 장으
   1980년대  누렇게 바랜 미색 편지지, 하늘색 줄과 테두리, 귀퉁이의 꽃 그림. 파란 잉크. 단정한 편지 글씨, 날짜는 서명 위
   1990년대  연두색 줄 노트 (맨 위 No. Date. 칸, 왼쪽 붉은 세로줄). 검정 볼펜(가끔 볼펜 똥). 흘려 쓴 펜글씨
   2000년대  분홍빛 편지지 (점선 줄, 하트와 별). 파란 젤펜. 동글동글한 글씨
+  아빠(who="man", 2026-12-10): 꽃, 하트, 곰과 토끼 그림이 없는 편지지
+  1980년대  누런 갱지 편지지, 회색 줄. 파란 볼펜
+  1990년대  흰 줄 노트 (맨 위 No. Date. 칸, 회색 세로줄, 하늘색 줄). 검정 볼펜
+  2000년대  흰 리포트 용지, 회색 줄. 검정 젤펜
+
+같은 편지지를 이어 쓰기 (2026-12-10)
+  사람은 편지지 한 묶음을 사서 한동안 그것만 쓴다. 지난 답장과 이번 답장 사이(부모 쪽 날짜)가
+  config.PAPER_KEEP_DAYS일 안이면 지난번 편지지를 그대로 쓰고, 그보다 길면 지난번과 다른 편지지를 고른다.
+  시대가 바뀌어 지난번 편지지가 그 시대에 없으면 새로 고른다. 고른 편지지 이름은 8단계가 paper.json에 적고, 9단계가 묶음에 남긴다.
 
 손글씨처럼 (글자 하나하나)
   크기 +-3.5%, 기울기 +-1.2도쯤, 줄 위아래로 조금씩 이어지는 흔들림, 줄마다 조금 비뚤어짐, 글자 사이 간격,
@@ -109,6 +120,17 @@ class Paper:
     slant: float = 1.2  # 글자 기울기 흔들림 (도)
     hand: str = ""  # 답장하는 사람의 글씨체 파일 (fonts/). 있으면 시대 글꼴보다 앞에 둔다 (with_hand)
     sheet: str = ""  # Gemini가 그린 빈 편지지 그림 파일 (letter_papers/). 있으면 그 위에 쓴다 (on_sheet)
+    who: str = "woman"  # 어울리는 사람 (2026-12-10): "woman" 엄마, "man" 아빠
+
+    @property
+    def era(self) -> str:
+        """시대 ("1990s"). key가 "1990s_man"이어도 같은 시대다."""
+        return self.key.split("_")[0]
+
+    @property
+    def name(self) -> str:
+        """이어 쓰기를 가리는 편지지 이름: 그린 빈 편지지면 그 파일 이름("1990s_1"), 아니면 key."""
+        return Path(self.sheet).stem if self.sheet else self.key
 
 
 PAPERS = {
@@ -136,6 +158,32 @@ PAPERS = {
         size=35, line=58, left=140, right=130, top=232, bottom=170,
         paper=(255, 245, 247), rule=(238, 150, 180), rule_kind="dot",
         ink=(44, 62, 178), ink_alpha=232, deco="hearts", date_at="end", date_style="dots", aging=0.08, slant=1.0,
+    ),
+    # 아빠에게 어울리는 편지지 (2026-12-10): 꽃, 하트, 캐릭터 그림 없이 줄만 있다
+    "1980s_man": Paper(
+        key="1980s_man",
+        label="1980년대 갱지 편지지 (누런 종이, 회색 줄, 무늬 없음, 파란 볼펜)",
+        fonts=("HMFMPYUN.TTF", "H2PORM.TTF", "NanumBarunpenR.ttf", "NanumPenScript-Regular.ttf"),
+        size=36, line=60, left=150, right=120, top=250, bottom=150,
+        paper=(236, 226, 200), rule=(146, 146, 140), rule_kind="line",
+        ink=(30, 40, 112), ink_alpha=240, deco="", date_at="end", date_style="korean", aging=0.6, slant=1.0, who="man",
+    ),
+    "1990s_man": Paper(
+        key="1990s_man",
+        label="1990년대 흰 줄 노트 (하늘색 줄, 회색 세로줄, Date 칸, 검정 볼펜)",
+        fonts=("NanumPenScript-Regular.ttf", "HMKMAMI.TTF", "NanumBarunpenR.ttf"),
+        size=40, line=56, left=178, right=90, top=214, bottom=110,
+        paper=(242, 242, 238), rule=(140, 168, 198), rule_kind="line",
+        ink=(22, 22, 30), ink_alpha=242, margin_line=(150, 150, 158), deco="notebook", date_at="header",
+        date_style="dots", aging=0.3, blobs=0.02, slant=1.4, who="man",
+    ),
+    "2000s_man": Paper(
+        key="2000s_man",
+        label="2000년대 리포트 용지 (흰 종이, 회색 줄, 검정 젤펜)",
+        fonts=("NanumBarunpenR.ttf", "NanumPenScript-Regular.ttf"),
+        size=35, line=58, left=140, right=130, top=232, bottom=170,
+        paper=(250, 250, 247), rule=(168, 168, 174), rule_kind="line",
+        ink=(20, 20, 28), ink_alpha=240, deco="", date_at="end", date_style="dots", aging=0.08, slant=1.0, who="man",
     ),
 }
 
@@ -172,29 +220,57 @@ def with_hand(paper: Paper, person: str) -> Paper:
     return replace(paper, hand=str(path)) if path.is_file() else paper
 
 
-def sheets(paper_key: str) -> list[dict]:
+def sheets(paper_key: str, who: str = "") -> list[dict]:
     """그 시대의 빈 편지지 그림들 (letter_papers/papers.json). 없으면 빈 목록.
 
-    papers.json의 한 칸: {"first": 첫 줄 y, "step": 줄 간격, "count": 쓸 줄 수, "left": 줄 시작 x, "right": 줄 끝 x}
+    papers.json의 한 칸: {"first": 첫 줄 y, "step": 줄 간격, "count": 쓸 줄 수, "left": 줄 시작 x, "right": 줄 끝 x,
+    "who": 어울리는 사람 ("woman" 엄마, "man" 아빠, 비우면 누구나)}
     (1240x1754 그림 기준. 꾸밈 그림과 겹치는 줄은 count에서 뺐다)
+    paper_key는 "1990s"나 "1990s_man" 어느 쪽이든 그 시대로 읽는다. who를 주면 그 사람에게 어울리는 것만 (2026-12-10).
     """
     index = SHEET_DIR / "papers.json"
     if not index.is_file():
         return []
+    era = paper_key.split("_")[0]
     table = json.loads(index.read_text(encoding="utf-8"))
-    return [dict(spec, file=str(SHEET_DIR / f"{name}.jpg")) for name, spec in sorted(table.items()) if name.startswith(paper_key + "_")]
+    return [
+        dict(spec, name=name, file=str(SHEET_DIR / f"{name}.jpg"))
+        for name, spec in sorted(table.items())
+        if name.startswith(era + "_") and (not who or spec.get("who", "") in ("", who))
+    ]
 
 
-def on_sheet(paper: Paper, seed: int) -> Paper:
-    """그린 편지지 대신 Gemini가 그린 빈 편지지 한 장을 고른다 (실행마다 정해진 한 장). 없으면 paper 그대로.
+def pick_sheet(paper: Paper, seed: int, last: str = "", keep: bool = False) -> dict | None:
+    """이번에 쓸 빈 편지지 한 장 (2026-12-10). 그 시대, 그 사람(paper.who)에게 어울리는 것 가운데 고른다.
+
+    keep이고 지난번 편지지(last)가 고를 수 있는 것 안에 있으면 그것을 이어 쓴다.
+    아니면 지난번 것을 빼고(남는 게 있을 때) seed로 한 장. 고를 것이 없으면 None.
+    """
+    found = sheets(paper.key, paper.who)
+    if not found:
+        return None
+    if keep and last:
+        same = [spec for spec in found if spec["name"] == last]
+        if same:
+            return same[0]
+    fresh = [spec for spec in found if spec["name"] != last] or found
+    return fresh[seed % len(fresh)]
+
+
+def keeps_paper(last_day: date | None, day: date | None, days: int) -> bool:
+    """지난 답장(last_day)과 이번 답장(day) 사이가 days일 안이면 같은 편지지를 이어 쓴다 (부모 쪽 날짜로 센다)."""
+    return last_day is not None and day is not None and 0 <= (day - last_day).days <= days
+
+
+def on_sheet(paper: Paper, seed: int, last: str = "", keep: bool = False) -> Paper:
+    """그린 편지지 대신 Gemini가 그린 빈 편지지 한 장을 고른다 (pick_sheet). 없으면 paper 그대로.
 
     줄 자리는 papers.json을 따르고, 글자 크기와 펜, 글씨체는 그 시대 그대로 둔다.
     날짜 칸이 없으므로 날짜는 끝 서명 줄에만 들어간다 (date_at="end").
     """
-    found = sheets(paper.key)
-    if not found:
+    spec = pick_sheet(paper, seed, last, keep)
+    if spec is None:
         return paper
-    spec = found[seed % len(found)]
     step = float(spec["step"])
     top = round(spec["first"] - step)
     return replace(
@@ -211,9 +287,13 @@ def on_sheet(paper: Paper, seed: int) -> Paper:
     )
 
 
-def paper_for(year: int) -> Paper:
-    """그해에 흔하던 편지지. 1990년 전은 1980년대, 2000년부터는 2000년대."""
-    return PAPERS["1980s" if year < 1990 else "1990s" if year < 2000 else "2000s"]
+def paper_for(year: int, who: str = "woman") -> Paper:
+    """그해에 흔하던 편지지. 1990년 전은 1980년대, 2000년부터는 2000년대.
+
+    who가 "man"(아빠)이면 같은 시대의 무늬 없는 편지지 (2026-12-10).
+    """
+    era = "1980s" if year < 1990 else "1990s" if year < 2000 else "2000s"
+    return PAPERS[f"{era}_man"] if who == "man" else PAPERS[era]
 
 
 def date_text(day: date, paper: Paper) -> str:

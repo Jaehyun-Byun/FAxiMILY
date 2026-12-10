@@ -21,6 +21,7 @@
      기억 DB가 켜져 있으면 검색용 사본도 넣는다. DB가 꺼져 있어도 멈추지 않는다 (다음 3단계가 파일에서 다시 넣는다)
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -113,6 +114,7 @@ def run(run_dir: Path) -> Path:
         letter=letter.text.strip(),
         reply=reply.body.strip(),
         photo_caption=caption,
+        paper=paper_used(run_dir),
         cards=cards,
     )
     saved_to, in_db = "", False
@@ -123,6 +125,17 @@ def run(run_dir: Path) -> Path:
         in_db = _to_memory_db(request.thread)
     remembered = data_shapes.Remembered(thread=request.thread, exchange=exchange, closed=closed, saved_to=saved_to, in_db=in_db)
     return run_folder.write(run_dir, OUTPUT, remembered)
+
+
+def paper_used(run_dir: Path) -> str:
+    """8단계가 이 답장에 쓴 편지지 이름 (paper.json, 2026-12-10). 8단계를 건너뛰었으면 빈 글자."""
+    path = run_dir / "paper.json"
+    if not path.is_file():
+        return ""
+    try:
+        return str(json.loads(path.read_text(encoding="utf-8")).get("paper", ""))
+    except (OSError, ValueError):
+        return ""
 
 
 def notes_by_rule(letter: str, reply: str, child: str, parent: str) -> data_shapes.TalkNotes:

@@ -25,6 +25,9 @@ DEFAULT_CHILD_AGE = int(os.getenv("INKBACK_DEFAULT_CHILD_AGE", "25"))
 # 편지를 쓰는 사람(서윤)의 생일 (2026-12-10). 어느 부모에게 보내든 나이는 이 생일로 센다: 2026년 12월이면 25살.
 # 편지 끝 날짜가 2028년이면 27살, 2024년이면 23살이 되고, 같은 나이의 부모가 답한다 (run_engine, simulate)
 WRITER_BIRTH_DATE = os.getenv("INKBACK_WRITER_BIRTH", "2001-03-06")
+# 편지를 쓰는 사람(서윤)의 성별 (2026-12-10): "여자" 또는 "남자". 비우면 가족 데이터의 child_relation(딸, 아들)으로 정한다.
+# 답장 지시문(v5)의 [받는 사람에게 맞추기]가 이 성별과 답장하는 부모의 성별(엄마, 아빠)로 말의 거리를 고른다
+WRITER_GENDER = os.getenv("INKBACK_WRITER_GENDER", "").strip()
 
 # 기억 DB (3단계 기억 검색). .env의 INKBACK_MEMORY_DB에 주소가 있으면 DB에서 찾고, 없으면 대역이 돈다.
 # 주소는 memory_store.py가 쓸 때마다 읽는다 (테스트가 바꿔 끼울 수 있게). 자세한 것은 MEMORY_DB.md
@@ -67,6 +70,8 @@ IMAGE_MODEL = os.getenv("INKBACK_IMAGE_MODEL", "gemini-nano-banana-2.1")
 PHOTO_REFERENCE = os.getenv("INKBACK_PHOTO_REFERENCE", "off").strip().lower() == "on"
 # 편지지 (8단계, 2026-12-10). sheet: Gemini가 그린 시대별 빈 편지지(letter_papers/) 위에 쓴다 / drawn: 코드가 그린 편지지
 PAPER = os.getenv("INKBACK_PAPER", "sheet").strip().lower()
+# 같은 편지지를 이어 쓰는 날수 (2026-12-10). 지난 답장과 이번 답장 사이(부모 쪽 날짜)가 이 안이면 같은 편지지, 넘으면 다른 편지지
+PAPER_KEEP_DAYS = int(os.getenv("INKBACK_PAPER_KEEP_DAYS", "45"))
 # 손글씨 다듬기 (가): 글꼴 손글씨를 Gemini로 볼펜 손글씨처럼 다듬는다 (장마다 약 0.04달러). Gemini 키가 없거나 가짜 모드면 하지 않는다
 RESTYLE = os.getenv("INKBACK_RESTYLE", "on").strip().lower() == "on"
 RESTYLE_MIN_MATCH = float(os.getenv("INKBACK_RESTYLE_MIN_MATCH", "0.93"))  # 다듬은 글자를 다시 읽어 이만큼 같아야 쓴다

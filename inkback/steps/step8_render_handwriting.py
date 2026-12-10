@@ -45,6 +45,7 @@ DOES = "답장을 그 시절 편지지에 쓴 손글씨 그림과 팩스 파일�
 TOOL = "Pillow + 손글씨 글꼴"
 INPUTS = ("family.json", "persona.json", "reply.json", "photo.json")
 OUTPUT = reply_jpg.FILENAME  # reply.jpg
+PAPER_FILE = "paper.json"  # 이번에 쓴 편지지 (2026-12-10). 9단계가 묶음에 남긴다
 PHASE = 5  # 개발 몇 단계에서 만드는지
 
 # 아직 없는 단계를 대신할 결과 예시 (studio의 "예시로 채우기")
@@ -61,9 +62,14 @@ def run(run_dir: Path) -> Path:
     run_folder.write(run_dir, "reply.md", compose(run_dir) + "\n")
 
     seed = letter_paper.seed_of(run_dir.name)
-    paper = letter_paper.with_hand(letter_paper.paper_for(persona.year), family.family_id)  # 한 사람은 늘 같은 글씨체 (2026-12-10)
+    who = "man" if family.relation == "아빠" else "woman"
+    # 엄마는 꽃 그림 편지지, 아빠는 무늬 없는 편지지. 한 사람은 늘 같은 글씨체 (2026-12-10)
+    paper = letter_paper.with_hand(letter_paper.paper_for(persona.year, who), family.family_id)
+    last, keep = last_paper(run_dir, persona.as_of)
     if config.PAPER == "sheet":
-        paper = letter_paper.on_sheet(paper, seed)  # Gemini가 그린 그 시대 빈 편지지 (2026-12-10)
+        paper = letter_paper.on_sheet(paper, seed, last=last, keep=keep)  # Gemini가 그린 그 시대 빈 편지지 (2026-12-10)
+    used = {"paper": paper.name, "label": paper.label, "who": who, "last": last, "kept": bool(last) and paper.name == last}
+    (run_dir / PAPER_FILE).write_text(json.dumps(used, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     picture = enclosed_photo(run_dir, photo)
     snapshot = None
     if picture is not None:
@@ -80,7 +86,6 @@ def run(run_dir: Path) -> Path:
     pages, texts, spot = letter_paper.draw(letter, paper, seed)
     settings = run_folder.read(run_dir, "request.json").settings if (run_dir / "request.json").exists() else data_shapes.Settings()
     if paper_restyle.wanted(settings):
-        who = "man" if family.relation == "아빠" else "woman"
         pages, report = paper_restyle.restyle_pages(pages, texts, year=persona.year, age=persona.parent_age, who=who)
         (run_dir / "restyle.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     letter_paper.stack(pages).save(path, format="JPEG", quality=90)
@@ -90,6 +95,22 @@ def run(run_dir: Path) -> Path:
         fax = letter_paper.fax_pages(letter, paper, seed)
     fax_tiff.save_pages(run_dir, fax)
     return path
+
+
+def last_paper(run_dir: Path, as_of) -> tuple[str, bool]:
+    """같은 묶음의 지난 답장이 쓴 편지지 이름과, 이번에도 그것을 이어 쓸지 (2026-12-10).
+
+    사람은 편지지 한 묶음을 사서 한동안 그것만 쓴다. 지난 답장과 이번 답장 사이(부모 쪽 날짜)가
+    config.PAPER_KEEP_DAYS일 안이면 이어 쓰고, 그보다 길면 다른 편지지로 바꾼다. 지난 편지가 없으면 ("", False).
+    """
+    path = run_dir / "history.json"
+    if not path.is_file():
+        return "", False
+    history = data_shapes.History.model_validate_json(path.read_text(encoding="utf-8"))
+    past = [exchange for exchange in history.exchanges if exchange.paper and exchange.run_id != run_dir.name]
+    if not past:
+        return "", False
+    return past[-1].paper, letter_paper.keeps_paper(past[-1].as_of, as_of, config.PAPER_KEEP_DAYS)
 
 
 def enclosed_photo(run_dir: Path, photo: data_shapes.Photo) -> Image.Image | None:

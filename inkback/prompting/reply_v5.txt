@@ -1,4 +1,4 @@
-{# (2026-12-08) @Jaehyun-Byun 답장 지시문 v5입니다 (기본). v4와 같은 부품에 세 가지를 더했습니다. 1 [그 무렵 노래와 방송](era_culture_prompting.txt): 그해 가요 1위, 라디오 프로그램과 진행자, 드라마와 예능, 영화, 유행한 물건 (Data_era/era_songs.json, era_culture.json). 2 [처음 받은 편지] [우리가 주고받은 편지](thread_prompting.txt): 같은 묶음으로 이어지는 편지를 기억하고, 첫 편지는 크게 놀라며 연다 ([페르소나]도 이에 맞춘 persona_v5_prompting.txt). 3 [동봉할 사진](photo_prompting.txt): 가끔 그 시절 사진 한 장을 함께 보낸다 ([출력 형식]에 사진 칸이 붙는 rules_v5_prompting.txt). v1~v4는 비교용으로 그대로 둡니다. 안내는 prompting/README.md #}
+{# (2026-12-08) @Jaehyun-Byun 답장 지시문 v5입니다 (기본). v4와 같은 부품에 세 가지를 더했습니다. 1 [그 무렵 노래와 방송](era_culture_prompting.txt): 그해 가요 1위, 라디오 프로그램과 진행자, 드라마와 예능, 영화, 유행한 물건 (Data_era/era_songs.json, era_culture.json). 2 [처음 받은 편지] [우리가 주고받은 편지](thread_prompting.txt): 같은 묶음으로 이어지는 편지를 기억하고, 첫 편지는 크게 놀라며 연다 ([페르소나]도 이에 맞춘 persona_v5_prompting.txt). 3 [동봉할 사진](photo_prompting.txt): 가끔 그 시절 사진 한 장을 함께 보낸다 ([출력 형식]에 사진 칸이 붙는 rules_v5_prompting.txt). 2026-12-10에 [받는 사람에게 맞추기](reader_prompting.txt)를 더했다: 편지를 쓴 사람과 답장하는 부모의 성별에 맞춰 말의 거리를 고른다. v1~v4는 비교용으로 그대로 둡니다. 안내는 prompting/README.md #}
 {% include "persona_v5_prompting.txt" %}
 {% include "voice_prompting.txt" %}
 {% include "era_prompting.txt" %}
@@ -10,6 +10,7 @@
 {{ letter }}
 
 {% include "letter_style_prompting.txt" %}
+{% include "reader_prompting.txt" %}
 {% include "empathy_v4_prompting.txt" %}
 {% include "photo_prompting.txt" %}
 {% include "rules_v5_prompting.txt" %}

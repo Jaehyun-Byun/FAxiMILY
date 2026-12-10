@@ -4,27 +4,31 @@
   "step": 61.63,
   "count": 20,
   "left": 133,
-  "right": 1109
+  "right": 1109,
+  "who": "woman"
  },
  "1980s_2": {
   "first": 166,
   "step": 60.53,
   "count": 20,
   "left": 120,
-  "right": 1117
+  "right": 1117,
+  "who": "woman"
  },
  "1990s_1": {
   "first": 383,
   "step": 62.63,
   "count": 20,
   "left": 126,
-  "right": 1114
+  "right": 1114,
+  "who": "woman"
  },
  "2000s_1": {
   "first": 368,
   "step": 70.71,
   "count": 18,
   "left": 110,
-  "right": 1110
+  "right": 1110,
+  "who": "woman"
  }
 }
