@@ -124,7 +124,7 @@ class Voice(Shape):
 class Card(Shape):
     """기억 카드 한 장 (memories.json의 한 칸).
 
-    처음 네 칸만 있어도 된다 (Data_families(demo)/p01처럼). 날짜(occurred_on)가 있으면 답장 시점으로 거를 수 있고,
+    처음 네 칸만 있어도 된다 (시험 전용 tests/fixtures/families/p99처럼). 날짜(occurred_on)가 있으면 답장 시점으로 거를 수 있고,
     나머지 칸은 검색과 지시문을 더 자세하게 만든다.
     """
 
@@ -159,7 +159,7 @@ class Snapshot(Shape):
 
     age: int = Field(ge=0, le=130)
     as_of: date = Field(description="답장 시점. 이날까지 일어난 일만 안다")
-    title: str = Field(min_length=1, description="그 순간 한 줄, 예: 지훈이를 낳고 엿새째")
+    title: str = Field(min_length=1, description="그 순간 한 줄, 예: 서윤이를 낳고 엿새째")
     home: str = ""
     doing: str = ""
     people_now: str = ""
@@ -487,6 +487,8 @@ class Request(Shape):
     # 편지 묶음 이름 (지시서 v5). 같은 이름으로 보낸 편지는 이어지는 대화가 되고, 부모는 앞의 편지를 기억한다.
     # 비우면 한 번만 주고받는 편지다 (기억하지 않는다). 팩스 서버는 가족 id를 쓴다
     thread: str = Field(default="", pattern=THREAD_PATTERN)
+    # 편지 끝에 자녀가 적은 날 ("2028년 3월 5일 서윤이가"). 있으면 자녀 나이(child_age)를 이 날로 센다 (2026-12-10, run_engine)
+    written_on: date | None = None
 
 
 TalkKind = Literal["질문", "약속", "사실", "마음", "부탁"]

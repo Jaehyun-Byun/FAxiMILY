@@ -257,6 +257,29 @@ def _last_line(message: str) -> str:
     return lines[-1][:500] if lines else ""
 
 
+
+def retarget(run_dir: Path, family: data_shapes.Family) -> str:
+    """실행 폴더를 다른 가족에게 보낸다 (2026-12-10): 1단계가 읽은 편지가 "순영이에게"로 시작하면 이순영의 가족으로.
+
+    request.json의 가족과 편지 묶음, family.json, history.json을 새 가족 것으로 바꾼다.
+    묶음이 옛 가족의 기본 묶음(p01, p01_가짜)이었거나 다른 가족의 묶음이면 새 가족의 기본 묶음으로 옮긴다.
+    부모마다 묶음이 따로라, 미정과 주고받은 편지와 순영과 주고받은 편지는 섞이지 않는다. 바꾼 묶음 이름을 돌려준다.
+    """
+    request = read(run_dir, "request.json")
+    fake = request.settings.fake
+    thread = request.thread
+    if thread:
+        if thread == letter_thread.default_name(request.family_id, fake):
+            thread = letter_thread.default_name(family.family_id, fake)
+        owner = letter_thread.load(thread).family_id
+        if owner and owner != family.family_id:
+            thread = letter_thread.default_name(family.family_id, fake)
+    write(run_dir, "request.json", request.model_copy(update={"family_id": family.family_id, "thread": thread}))
+    write(run_dir, "family.json", family)
+    write(run_dir, "history.json", letter_thread.load(thread))
+    return thread
+
+
 def _new_folder(request: data_shapes.Request) -> Path:
     """이름만 보고 무엇을 돌렸는지 알 수 있게 짓는다: 날짜-시각_시험편지_가족_지시서버전."""
     parts = [

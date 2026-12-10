@@ -8,12 +8,12 @@ import answer_moment
 import data_shapes
 import materials_loader
 
-BORN = date(1997, 9, 9)  # 이순영(p03) 26살의 답장 시점: 지훈이를 낳고 엿새째. 두 달 뒤에 IMF가 온다
-WINTER = date(1997, 12, 28)  # 김미정(p02) 23살의 답장 시점: IMF가 터지고 한 달. 태호 씨는 이듬해 4월에 만난다
+BORN = date(1997, 9, 9)  # 이순영(p02) 26살의 답장 시점: 서윤이를 낳고 엿새째. 두 달 뒤에 IMF가 온다
+WINTER = date(1997, 12, 28)  # 김미정(p01) 23살의 답장 시점: IMF가 터지고 한 달. 태호 씨는 이듬해 4월에 만난다
 
 
 def persona(**changes) -> data_shapes.Persona:
-    data = {"family_id": "p03", "child_name": "지훈", "child_age": 26, "parent_age": 26, "year": 1997, "mode": "기억"}
+    data = {"family_id": "p02", "child_name": "서윤", "child_age": 26, "parent_age": 26, "year": 1997, "mode": "기억"}
     return data_shapes.Persona.model_validate({**data, **changes})
 
 
@@ -106,8 +106,8 @@ def test_late_words_skip_songs_and_plain_words():
 
 def test_people_not_met_yet():
     """김미정은 1998년 4월에 태호 씨를 만난다. 23살(1997년 12월)에는 모르고, 24살(1998년 11월)에는 안다."""
-    family = materials_loader.load_family("p02")
-    text = "서연아, 태호 씨가 그러는데 은주도 잘 지낸대."
+    family = materials_loader.load_family("p01")
+    text = "서윤아, 태호 씨가 그러는데 은주도 잘 지낸대."
     assert answer_moment.unknown_names(text, family, WINTER) == ["태호"]
     assert answer_moment.unknown_names(text, family, date(1998, 11, 25)) == []
     assert answer_moment.unknown_names("한태호 씨", family, WINTER) == ["한태호"]  # 한 사람은 한 번만
@@ -115,10 +115,10 @@ def test_people_not_met_yet():
 
 def test_the_child_is_never_unknown():
     """편지를 쓴 자녀는 아직 태어나기 전이어도 걸리지 않는다 (편지로 알게 된 사람이다)."""
-    family = materials_loader.load_family("p02")
+    family = materials_loader.load_family("p01")
     child = next(person for person in family.people if person.name == family.child_name)
-    child.names = ["서연"]
-    assert answer_moment.unknown_names("서연아, 태호 씨", family, WINTER) == ["태호"]
+    child.names = ["서윤"]
+    assert answer_moment.unknown_names("서윤아, 태호 씨", family, WINTER) == ["태호"]
 
 
 def test_speech_of_that_time():

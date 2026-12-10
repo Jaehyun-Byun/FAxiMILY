@@ -34,7 +34,7 @@ def fax_pages(run_dir):
 def test_letter_order_and_signature(new_run):
     """시험 가족은 1970년생 김영희. 자녀가 25살이면 1995년의 스물다섯 영희가 쓴다. 자녀인 줄 모르므로 "엄마가"로 서명하지 않는다."""
     text = step8_render_handwriting.compose(ready_run(new_run, child_age=25))
-    assert text == "민지야, 괜찮아.\n천천히 해.\n\n1995년, 스물다섯의 영희가\n\nP.S. 너는 요즘 잠은 좀 자니?"
+    assert text == "민지야, 괜찮아.\n천천히 해.\n\n1995년 영희가\n\nP.S. 너는 요즘 잠은 좀 자니?"
 
 
 @pytest.mark.parametrize(
@@ -53,7 +53,7 @@ def test_run_writes_letter_picture_and_fax(new_run):
 
     assert out.name == reply_jpg.FILENAME
     text = (run_dir / "reply.md").read_text(encoding="utf-8")
-    assert "2030년, 예순의 영희가" in text and "어머님" not in text
+    assert "2030년 영희가" in text and "어머님" not in text
     with Image.open(out) as picture:
         assert (picture.format, picture.mode) == ("JPEG", "RGB")
         assert picture.size == letter_paper.PAGE  # 짧은 답장은 편지지 한 장

@@ -25,7 +25,7 @@ def test_answer_date_comes_from_the_age_snapshot():
         parent_birth_date="1971-01-01", memories=DATED_FAMILY["memories.json"], snapshots=DATED_FAMILY["snapshots.json"]
     )
     result = step2_decide_parent_age.decide(family, 26)
-    assert (result.year, result.as_of, result.moment) == (1997, date(1997, 9, 9), "지훈이를 낳고 엿새째")
+    assert (result.year, result.as_of, result.moment) == (1997, date(1997, 9, 9), "서윤이를 낳고 엿새째")
     assert (step2_decide_parent_age.decide(family, 25).as_of, step2_decide_parent_age.decide(family, 25).moment) == (None, "")
 
 

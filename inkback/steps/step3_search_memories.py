@@ -42,7 +42,7 @@ STAND_IN_LIMIT = 12  # 대역이 넘기는 카드 수
 TALK_LIMIT = 10  # 넘기는 대화 카드 수
 TALK_SIMILAR = 6  # 기억 DB에서 이번 편지와 비슷한 대화 카드를 몇 장 찾나
 
-# 아직 없는 단계를 대신할 결과 예시 (studio의 "예시로 채우기"). Data_families(demo)/p01_박선영의 카드다
+# 아직 없는 단계를 대신할 결과 예시 (studio의 "예시로 채우기"). 시험 전용 tests/fixtures/families/p99_박선영의 카드다
 EXAMPLE = {
     "method": "예시 (나이 23~27 카드 중 편지와 비슷한 순)",
     "top_k": [

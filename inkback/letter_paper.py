@@ -45,12 +45,13 @@ stack(images)                       여러 장을 위아래로 이어 한 장으
 
 import hashlib
 import io
+import json
 import math
 import os
 import random
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -73,6 +74,8 @@ PHOTO_BORDER = 12  # 인화지의 흰 테두리 (px)
 PHOTO_GAP = 28  # 사진과 그 옆 글 사이 (px)
 PHOTO_OVERHANG = 30  # 사진이 오른쪽 여백으로 비어져 나가는 만큼 (px)
 PHOTO_TOP = 8  # 사진 윗변을 그 줄의 윗선에서 얼마나 내려 붙이나 (px)
+CAPTION_SCALE = 0.68  # 사진 밑 글의 글씨 크기와 줄 간격 = 본문의 몇 배 (본문과 구분되게 작게, 2026-12-10)
+CAPTION_X = 70  # 사진 왼쪽 끝에서 사진 밑 글이 시작하는 곳 (px). 그 앞에 사진을 가리키는 화살표를 그린다
 
 
 @dataclass(frozen=True)
@@ -100,6 +103,7 @@ class Paper:
     aging: float = 0.2  # 바랜 정도 (0~1)
     blobs: float = 0.0  # 글자마다 볼펜 똥이 생길 확률
     slant: float = 1.2  # 글자 기울기 흔들림 (도)
+    sheet: str = ""  # Gemini가 그린 빈 편지지 그림 파일 (letter_papers/). 있으면 그 위에 쓴다 (on_sheet)
 
 
 PAPERS = {
@@ -129,6 +133,49 @@ PAPERS = {
         ink=(44, 62, 178), ink_alpha=232, deco="hearts", date_at="end", date_style="dots", aging=0.08, slant=1.0,
     ),
 }
+
+
+SHEET_DIR = Path(__file__).resolve().parent / "letter_papers"  # 시대별 빈 편지지 그림과 줄 자리(papers.json)
+SHEET_INDENT = 14  # 편지지 줄 왼쪽 끝에서 글이 시작하는 곳 (px)
+
+
+def sheets(paper_key: str) -> list[dict]:
+    """그 시대의 빈 편지지 그림들 (letter_papers/papers.json). 없으면 빈 목록.
+
+    papers.json의 한 칸: {"first": 첫 줄 y, "step": 줄 간격, "count": 쓸 줄 수, "left": 줄 시작 x, "right": 줄 끝 x}
+    (1240x1754 그림 기준. 꾸밈 그림과 겹치는 줄은 count에서 뺐다)
+    """
+    index = SHEET_DIR / "papers.json"
+    if not index.is_file():
+        return []
+    table = json.loads(index.read_text(encoding="utf-8"))
+    return [dict(spec, file=str(SHEET_DIR / f"{name}.jpg")) for name, spec in sorted(table.items()) if name.startswith(paper_key + "_")]
+
+
+def on_sheet(paper: Paper, seed: int) -> Paper:
+    """그린 편지지 대신 Gemini가 그린 빈 편지지 한 장을 고른다 (실행마다 정해진 한 장). 없으면 paper 그대로.
+
+    줄 자리는 papers.json을 따르고, 글자 크기와 펜, 글씨체는 그 시대 그대로 둔다.
+    날짜 칸이 없으므로 날짜는 끝 서명 줄에만 들어간다 (date_at="end").
+    """
+    found = sheets(paper.key)
+    if not found:
+        return paper
+    spec = found[seed % len(found)]
+    step = float(spec["step"])
+    top = round(spec["first"] - step)
+    return replace(
+        paper,
+        sheet=spec["file"],
+        line=step,
+        top=top,
+        bottom=PAGE[1] - top - spec["count"] * step,
+        left=spec["left"] + SHEET_INDENT,
+        right=PAGE[0] - spec["right"] + 6,
+        deco="",
+        margin_line=None,
+        date_at="end",
+    )
 
 
 def paper_for(year: int) -> Paper:
@@ -284,12 +331,17 @@ class Spot:
     @property
     def lines(self) -> int:
         """사진과 사진 밑 글이 차지하는 줄 수."""
-        return self.photo_lines + len(self.caption)
+        return self.photo_lines + caption_lines(len(self.caption))
 
     def covers(self, index: int, per_page: int) -> bool:
         """처음부터 센 index번째 줄(0부터)이 사진 옆인가."""
         first = self.page * per_page + self.line
         return first <= index < first + self.lines
+
+
+def caption_lines(count: int) -> int:
+    """작은 글씨로 쓴 사진 밑 글 count줄이 본문 줄 몇 줄을 차지하나."""
+    return math.ceil(count * CAPTION_SCALE)
 
 
 def layout(letter: Letter, paper: Paper, hand: Hand, seed: int) -> list[list[Row]]:
@@ -351,7 +403,7 @@ def arrange(letter: Letter, paper: Paper, hand: Hand, seed: int) -> tuple[list[l
 
 def _per_page(paper: Paper) -> int:
     """한 장에 쓰는 줄 수."""
-    return (PAGE[1] - paper.top - paper.bottom) // paper.line
+    return int((PAGE[1] - paper.top - paper.bottom) / paper.line + 1e-6)
 
 
 def _spot(photo: Snapshot, paragraphs: list[str], paper: Paper, hand: Hand, seed: int) -> Spot:
@@ -364,15 +416,19 @@ def _spot(photo: Snapshot, paragraphs: list[str], paper: Paper, hand: Hand, seed
     per_page = _per_page(paper)
     card = _card(photo.picture, width * PHOTO_SHARE, random.Random(seed + 99))
     photo_lines = math.ceil((card.height + PHOTO_TOP + 2) / paper.line)  # 사진 밑 글은 사진 바로 다음 줄에
-    caption = _wrap(photo.caption.strip(), card.width - 40, hand, 0, random.Random(seed + 5), [0]) if photo.caption.strip() else []
-    caption = caption[: max(0, min(3, per_page - photo_lines))]
+    small = hand_for(paper.key, scale=CAPTION_SCALE)
+    text = photo.caption.strip()
+    caption = _wrap(text, card.width - CAPTION_X - 10, small, 0, random.Random(seed + 5), [0]) if text else []
+    caption = caption[:3]
+    while caption and photo_lines + caption_lines(len(caption)) > per_page:
+        caption.pop()
 
     rng, budget, indent = random.Random(seed), [STRIKE_MAX], hand.advance("가") * 1.1
     first = 0
     for paragraph in paragraphs[: _anchor(paragraphs, f"{photo.scene} {photo.caption}")]:
         first += len(_wrap(paragraph, width, hand, indent, rng, budget))
     page, line = divmod(first, per_page)
-    line = max(0, min(line, per_page - photo_lines - len(caption)))
+    line = max(0, min(line, per_page - photo_lines - caption_lines(len(caption))))
     return Spot(page=page, line=line, photo_lines=photo_lines, caption=caption, card=card, x=PAGE[0] - paper.right + PHOTO_OVERHANG - card.width)
 
 
@@ -494,8 +550,14 @@ def _page(
     """편지지 한 장. fax면 흰 바탕(L)에 검정 글씨와 옅은 점선만 (팩스의 사진은 fax_pages가 찍는다)."""
     rng = random.Random(seed * 31 + number)
     noise = np.random.default_rng(seed * 31 + number)
-    base = Image.new("L", PAGE, 255) if fax else _paper_base(paper, noise)
-    _print_paper(base, paper, number, fax=fax, rng=random.Random(seed + 7 * number))
+    if fax:
+        base = Image.new("L", PAGE, 255)
+    elif paper.sheet:
+        base = _sheet_picture(paper.sheet).copy()
+    else:
+        base = _paper_base(paper, noise)
+    if fax or not paper.sheet:
+        _print_paper(base, paper, number, fax=fax, rng=random.Random(seed + 7 * number))
     here = spot if spot is not None and spot.page == number else None
     if here is not None and not fax:
         _tape_photo(base, here, paper, random.Random(seed + 77))
@@ -513,16 +575,74 @@ def _page(
         else:
             x = paper.left + row.indent + rng.gauss(0, 1.5)
         _write(ink, row.chars, x, baseline, paper, hand, rng)
-    if here is not None:  # 사진 밑 줄에 적은 한 줄 (글자 흔들림은 본문과 따로 정해 본문 그림이 바뀌지 않게)
-        note = random.Random(seed + 55)
-        for k, row in enumerate(here.caption):
-            baseline = paper.top + (here.line + here.photo_lines + k + 1) * paper.line - round(paper.line * 0.2)
-            _write(ink, row.chars, here.x + 22 + note.gauss(0, 1.5), baseline, paper, hand, note)
+    if here is not None and here.caption:  # 사진 밑 글 (글자 흔들림은 본문과 따로 정해 본문 그림이 바뀌지 않게)
+        _caption(ink, here, paper, random.Random(seed + 55))
     if fax:
         return Image.composite(Image.new("L", PAGE, 0), base, ink)
     ink = _pressure(ink, noise)
     page = Image.composite(Image.new("RGB", PAGE, paper.ink), base, ink)
-    return _folds(page, noise)
+    return page if paper.sheet else _folds(page, noise)  # 그린 편지지에는 접힌 자국이 이미 있다
+
+
+@lru_cache(maxsize=8)
+def _sheet_picture(path: str) -> Image.Image:
+    """빈 편지지 그림 (1240x1754 RGB). 같은 그림을 여러 장에 쓰므로 한 번만 연다."""
+    with Image.open(path) as image:
+        return image.convert("RGB").resize(PAGE, Image.Resampling.LANCZOS)
+
+
+def draw(letter: Letter, paper: Paper, seed: int) -> tuple[list[Image.Image], list[str], Spot | None]:
+    """render와 같은 편지지 여러 장, 그리고 장마다 쓴 글(줄바꿈 그대로)과 사진 자리. 손글씨 다듬기(paper_restyle)가 쓴다."""
+    hand = hand_for(paper.key)
+    pages, spot = arrange(letter, paper, hand, seed)
+    images = [_page(rows, paper, hand, letter, seed, number, fax=False, spot=spot) for number, rows in enumerate(pages)]
+    texts = []
+    for number, rows in enumerate(pages):
+        lines = ["".join(ch for ch, struck in row.chars if not struck) for row in rows]
+        if spot is not None and spot.page == number:
+            lines += ["".join(ch for ch, _ in row.chars) for row in spot.caption]
+        texts.append("\n".join(lines).strip())
+    return images, texts, spot
+
+
+def fax_of(page: Image.Image, spot: Spot | None, paper: Paper) -> Image.Image:
+    """다 그린 편지지 한 장(색 그림)을 팩스 페이지로. 옅은 종이와 줄, 꾸밈은 하얗게 날아가고 글씨만 검게 남는다.
+
+    spot은 이 장에 붙은 사진 자리 (없으면 None). 사진은 점으로 흑백을 나눠 다시 찍는다.
+    """
+    out = _to_fax(page.convert("L"))
+    if spot is not None:
+        _fax_photo(out, spot, paper)
+    return out
+
+
+def _caption(ink: Image.Image, spot: Spot, paper: Paper, rng: random.Random) -> None:
+    """사진 밑 글: 본문보다 작은 글씨로 사진 바로 밑에 쓰고, 그 왼쪽에 사진을 가리키는 손으로 그린 화살표를 긋는다."""
+    small = hand_for(paper.key, scale=CAPTION_SCALE)
+    step = paper.line * CAPTION_SCALE
+    photo_bottom = _photo_top(spot, paper) + spot.card.height
+    start = paper.top + (spot.line + spot.photo_lines) * paper.line
+    first = None
+    for k, row in enumerate(spot.caption):
+        baseline = start + (k + 1) * step - round(step * 0.15)
+        first = first or baseline
+        _write(ink, row.chars, spot.x + CAPTION_X + rng.gauss(0, 1.2), baseline, paper, small, rng)
+    # 글 첫 줄 왼쪽에서 출발해 위로 휘어 사진 아래 가장자리를 가리킨다
+    height = small.fonts[0].size
+    sx, sy = spot.x + CAPTION_X - 12, first - height * 0.35
+    ex, ey = spot.x + 32, photo_bottom + 7
+    cx, cy = ex - 6, sy + 2
+    points = []
+    for i in range(13):
+        t = i / 12
+        x = (1 - t) ** 2 * sx + 2 * (1 - t) * t * cx + t * t * ex + rng.gauss(0, 0.5)
+        y = (1 - t) ** 2 * sy + 2 * (1 - t) * t * cy + t * t * ey + rng.gauss(0, 0.5)
+        points.append((x, y))
+    draw = ImageDraw.Draw(ink)
+    alpha = paper.ink_alpha
+    draw.line(points, fill=alpha, width=3, joint="curve")
+    for dx, dy in ((-9 + rng.gauss(0, 1), 12 + rng.gauss(0, 1)), (9 + rng.gauss(0, 1), 11 + rng.gauss(0, 1))):
+        draw.line([(ex, ey), (ex + dx, ey + dy)], fill=alpha, width=3)
 
 
 def _write(ink: Image.Image, chars: list[tuple[str, bool]], x: float, baseline: float, paper: Paper, hand: Hand, rng: random.Random) -> None:
@@ -602,7 +722,7 @@ def _print_paper(base: Image.Image, paper: Paper, number: int, *, fax: bool, rng
     """종이에 인쇄된 것: 줄, 노트의 세로줄과 No. Date. 칸, 꽃이나 하트 그림. 팩스는 옅은 점선 줄만."""
     width, height = PAGE
     draw = ImageDraw.Draw(base)
-    per_page = (height - paper.top - paper.bottom) // paper.line
+    per_page = _per_page(paper)
     if fax:
         for k in range(per_page):
             y = paper.top + (k + 1) * paper.line
@@ -713,7 +833,7 @@ def _folds(page: Image.Image, noise: np.random.Generator) -> Image.Image:
 
 def _photo_top(spot: Spot, paper: Paper) -> int:
     """사진 윗변의 y: 사진이 걸리는 첫 줄의 윗선에서 조금 내려온 곳."""
-    return paper.top + spot.line * paper.line + PHOTO_TOP
+    return round(paper.top + spot.line * paper.line + PHOTO_TOP)
 
 
 def _tape_photo(base: Image.Image, spot: Spot, paper: Paper, rng: random.Random) -> None:

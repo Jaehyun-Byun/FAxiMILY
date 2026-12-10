@@ -117,7 +117,8 @@ def apply(draft: data_shapes.Draft, verdict: data_shapes.Verdict, *, given: list
         fixes.append(data_shapes.Fix(before=quote, after=fix, why=why))
 
     if draft.body.startswith(address) and not body.startswith(address):
-        body = f"{address}, {body}"  # 첫 문장을 지우다 호칭까지 지웠으면 되살린다
+        # 첫 문장을 지우다 호칭까지 지웠으면 되살린다. "서윤에게"는 한 줄로 따로 쓴다 (2026-12-10)
+        body = f"{address}\n{body}" if address.endswith("에게") else f"{address}, {body}"
 
     cited = verdict.cited if fixes else draft.cited
     dropped = [card_id for card_id in cited if card_id not in given]

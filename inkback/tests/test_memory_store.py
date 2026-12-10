@@ -34,7 +34,7 @@ def test_cards_hash_changes_only_when_cards_change():
 
 
 def test_hash_embedder_is_unit_length_and_likes_shared_letters():
-    vectors = memory_store.HashEmbedder().encode(["회사에서 잘렸다", "회사에서 잘릴까 봐", "지훈이를 낳았다"])
+    vectors = memory_store.HashEmbedder().encode(["회사에서 잘렸다", "회사에서 잘릴까 봐", "서윤이를 낳았다"])
     assert vectors.shape == (3, 1024)
     assert np.allclose(np.linalg.norm(vectors, axis=1), 1.0)
     assert vectors[0] @ vectors[1] > vectors[0] @ vectors[2]
@@ -44,7 +44,7 @@ def test_without_address_search_says_not_configured():
     """주소가 없으면(테스트 기본) NotConfigured. NotImplementedError의 한 종류라서 3단계는 대역으로 넘어간다."""
     assert issubclass(memory_store.NotConfigured, NotImplementedError)
     with pytest.raises(memory_store.NotConfigured):
-        memory_store.search("p02", 23, LETTER)
+        memory_store.search("p01", 23, LETTER)
 
 
 def test_schema_name_must_be_a_plain_name(monkeypatch):
@@ -124,7 +124,7 @@ def test_search_stops_when_the_run_copy_differs(memorydb, dated_family):
 def test_moment_tells_what_is_known_on_that_day(memorydb, dated_family):
     memorydb.sync(**QUIET)
     moment = memorydb.moment("t09", 26)
-    assert moment["snapshot"]["title"] == "지훈이를 낳고 엿새째"
+    assert moment["snapshot"]["title"] == "서윤이를 낳고 엿새째"
     assert (moment["known_cards"], moment["unknown_cards"]) == (3, 2)
     assert [card["id"] for card in moment["latest_cards"]] == ["m_3", "m_2", "m_1"]
 
@@ -135,7 +135,7 @@ def test_talk_cards_are_found_and_forgotten(memorydb, dated_family, threads_dir)
     다시 넣어도 바뀐 카드만 임베딩하고, 묶음을 지우면(letter_thread.py reset) DB 사본도 사라진다."""
     memorydb.sync(**QUIET)  # 표를 만든다
     cards = [
-        data_shapes.TalkCard(id="t01_1", n=1, who="child", kind="사실", text="지훈은 다음 주 화요일에 면접을 본다"),
+        data_shapes.TalkCard(id="t01_1", n=1, who="child", kind="사실", text="서윤은 다음 주 화요일에 면접을 본다"),
         data_shapes.TalkCard(id="t01_2", n=1, who="parent", kind="질문", text="은숙은 요즘 무슨 노래를 듣는지 물었다", open=True),
     ]
     exchange = data_shapes.Exchange(n=1, run_id="r1", sent_on=date(2026, 12, 4), parent_age=26, letter="편지", reply="답장", cards=cards)

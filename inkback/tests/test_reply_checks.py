@@ -56,13 +56,13 @@ def test_late_words_need_no_avoid_list(new_run):
 
 
 def test_people_not_met_yet(runs_dir):
-    """김미정 23살(1997년 12월)은 이듬해 봄에 만날 태호 씨를 모른다. 24살이 되면 안다. 편지를 받는 서연은 걸리지 않는다."""
-    family = materials_loader.load_family("p02")
+    """김미정 23살(1997년 12월)은 이듬해 봄에 만날 태호 씨를 모른다. 24살이 되면 안다. 편지를 받는 서윤은 걸리지 않는다."""
+    family = materials_loader.load_family("p01")
     for age, ok in ((23, False), (24, True)):
-        run_dir = run_folder.create(make_request(family_id="p02", child_age=age), family, letter_text="엄마, 잘 지내?")
+        run_dir = run_folder.create(make_request(family_id="p01", child_age=age), family, letter_text="엄마, 잘 지내?")
         step2_decide_parent_age.run(run_dir)
         run_folder.write(run_dir, "memories.json", {"top_k": []})
-        run_folder.write(run_dir, "reply.json", {"body": "서연아, 태호 씨랑 영화 봤어.", "ps": "서연이는 뭐 좋아해?", "cited": []})
+        run_folder.write(run_dir, "reply.json", {"body": "서윤아, 태호 씨랑 영화 봤어.", "ps": "서윤이는 뭐 좋아해?", "cited": []})
         people = next(result for result in reply_checks.check(run_dir) if "사람" in result.label)
         assert people.ok is ok, (age, people)
         assert people.label == ("아는 사람만" if ok else '아직 모르는 사람 "태호"')

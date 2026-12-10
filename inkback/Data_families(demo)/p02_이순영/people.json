@@ -29,14 +29,14 @@
    "roles": [
      {"since": "1995-09-15", "role": "성호 씨 어머니. 고졸 며느리를 못마땅해한다"},
      {"since": "1996-04-14", "role": "시어머니. 고졸 며느리를 못마땅해한다", "to_child": "친할머니"},
-     {"since": "1997-10-15", "role": "시어머니. 지훈이가 태어난 뒤로 태도가 많이 부드러워졌다", "to_child": "친할머니"},
-     {"since": "1999-03-02", "role": "시어머니. 일하는 동안 지훈이를 봐 주신다", "to_child": "친할머니"}
+     {"since": "1997-10-15", "role": "시어머니. 서윤이가 태어난 뒤로 태도가 많이 부드러워졌다", "to_child": "친할머니"},
+     {"since": "1999-03-02", "role": "시어머니. 일하는 동안 서윤이를 봐 주신다", "to_child": "친할머니"}
    ],
    "about": "성호 씨의 어머니"},
-  {"id": "jihoon", "name": "지훈", "relation": "아들", "called": "지훈이", "to_child": "너", "first_met": "1997-01-10", "first_met_precision": "season",
+  {"id": "seoyun", "name": "서윤", "relation": "딸", "called": "서윤이", "to_child": "너", "first_met": "1997-01-10", "first_met_precision": "season",
    "roles": [
      {"since": "1997-01-10", "role": "배 속의 아기", "to_child": "너"},
-     {"since": "1997-09-03", "role": "아들", "to_child": "너"}
+     {"since": "1997-09-03", "role": "딸", "to_child": "너"}
    ],
    "about": "이 편지를 쓴 자녀"}
 ]

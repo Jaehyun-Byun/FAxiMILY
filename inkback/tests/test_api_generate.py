@@ -21,25 +21,25 @@ def v5(monkeypatch):
 
 def call(monkeypatch, capsys, **payload) -> tuple[dict, str]:
     """api_generate.main()에 payload를 표준 입력으로 넣고 (결과 JSON, 표준 오류에 남은 글)을 돌려준다."""
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"family_id": "p01", "child_age": 25, **payload}, ensure_ascii=False)))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"family_id": "p99", "child_age": 25, **payload}, ensure_ascii=False)))
     assert api_generate.main() == 0
     captured = capsys.readouterr()
     return json.loads(captured.out.strip().splitlines()[-1]), captured.err
 
 
 def test_same_family_faxes_become_one_thread(runs_dir, threads_dir, monkeypatch, capsys):
-    """같은 가족의 팩스는 가족 id 묶음으로 이어진다. 키가 없어 가짜 모드라 묶음 이름은 "p01_가짜"다.
+    """같은 가족의 팩스는 가족 id 묶음으로 이어진다. 키가 없어 가짜 모드라 묶음 이름은 "p99_가짜"다.
     사진을 늘 붙이게 하면 결과에 photo_file이 붙는다."""
     first, _ = call(monkeypatch, capsys, content="엄마, 나 이사했어.", photo="always")
     run_dir = runs_dir / first["run_id"]
     assert (first["image_file"], first["fax_file"], first["fake"]) == ("reply.jpg", "fax_out.tiff", True)
-    assert (first["thread"], first["letter_no"], first["remembered"], first["photo_file"]) == ("p01_가짜", 1, True, "photo.jpg")
+    assert (first["thread"], first["letter_no"], first["remembered"], first["photo_file"]) == ("p99_가짜", 1, True, "photo.jpg")
     assert first["content"] == run_folder.read(run_dir, "reply.json").body
     assert (run_dir / "reply.jpg").is_file() and (run_dir / "photo.jpg").is_file()
 
     second, _ = call(monkeypatch, capsys, content="엄마, 이사한 집 좋아.", photo="never")
-    assert (second["thread"], second["letter_no"]) == ("p01_가짜", 2) and "photo_file" not in second
-    assert len(letter_thread.load("p01_가짜").exchanges) == 2 and not (threads_dir / "p01").exists()
+    assert (second["thread"], second["letter_no"]) == ("p99_가짜", 2) and "photo_file" not in second
+    assert len(letter_thread.load("p99_가짜").exchanges) == 2 and not (threads_dir / "p99").exists()
 
 
 def test_empty_thread_is_a_one_off_letter(runs_dir, threads_dir, monkeypatch, capsys):
@@ -57,14 +57,14 @@ def test_letter_memory_failure_still_sends_the_reply(runs_dir, threads_dir, monk
 
     monkeypatch.setattr(step9_remember_letters, "run", broken)
     result, err = call(monkeypatch, capsys, content="엄마, 안녕.", photo="never")
-    assert (result["thread"], result["letter_no"], result["remembered"]) == ("p01_가짜", 1, False)
+    assert (result["thread"], result["letter_no"], result["remembered"]) == ("p99_가짜", 1, False)
     assert "편지 기억(9단계)을 하지 못했다: RuntimeError: 묶음 파일을 쓰지 못했다" in err
     assert letter_thread.names() == []
 
 
 def test_bad_thread_name_stops_before_any_run(runs_dir, monkeypatch):
     """묶음 이름에는 한글, 영문, 숫자, _, -만 쓴다 (폴더 밖으로 나가지 않게). 실행 폴더를 만들기 전에 멈춘다."""
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"family_id": "p01", "content": "안녕", "thread": "../밖"})))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"family_id": "p99", "content": "안녕", "thread": "../밖"})))
     with pytest.raises(ValueError):
         api_generate.main()
     assert not runs_dir.exists() or not any(runs_dir.iterdir())

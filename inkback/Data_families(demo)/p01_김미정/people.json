@@ -25,7 +25,7 @@
      {"since": "2000-04-15", "role": "시어머니", "to_child": "친할머니"}
    ],
    "about": "태호 씨의 어머니"},
-  {"id": "seoyeon", "name": "서연", "relation": "딸", "called": "서연이", "to_child": "너", "first_met": "2000-09-15", "first_met_precision": "season",
+  {"id": "seoyun", "name": "서윤", "relation": "딸", "called": "서윤이", "to_child": "너", "first_met": "2000-09-15", "first_met_precision": "season",
    "roles": [
      {"since": "2000-09-15", "role": "배 속의 아기", "to_child": "너"},
      {"since": "2001-03-06", "role": "딸", "to_child": "너"}

@@ -97,15 +97,6 @@ def test_letter_header_typo_is_explained(folders):
         materials_loader.load_letter(write_letter(letters, header="family: t01\nag: 25"))
 
 
-def test_letter_needs_separator(folders):
-    _, letters = folders
-    letters.mkdir()
-    path = letters / "s09_줄없음.txt"
-    path.write_text("family: t01\nage: 25\n엄마, 안녕.\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="---"):
-        materials_loader.load_letter(path)
-
-
 def test_letter_with_photo(folders):
     _, letters = folders
     path = write_letter(letters, "s05_사진.txt")
@@ -196,3 +187,45 @@ def test_era_speech_loads_sorted_and_rejects_repeats(tmp_path, monkeypatch):
     (tmp_path / "era_speech.json").write_text(json.dumps([item, item], ensure_ascii=False), encoding="utf-8")
     with pytest.raises(ValueError, match="또래 말이 겹친다: 방가방가"):
         materials_loader.load_era_speech()
+
+
+@pytest.mark.parametrize(
+    "text, family_id",
+    [
+        ("미정이에게,\n잘 지내?", "p01"),
+        ("Dear 순영,\n안녕", "p02"),
+        ("순영아, 나야.", "p02"),
+        ("To. 김미정\n안녕", "p01"),
+        ("안녕\n나는 서윤이야\n미정에게 처음 편지를 써", "p01"),  # 빈 줄을 뺀 앞 세 줄 안이면 된다
+        ("엄마, 나 요즘 잠이 안 와.", None),  # 아무도 부르지 않으면 부르는 쪽이 고른 가족 그대로
+        ("미정이에게 그리고 순영아", None),  # 두 부모를 다 부르면 고르지 않는다
+        ("안녕\n잘 지내\n요즘 바빠\n미정이에게 물어봤는데", None),  # 넷째 줄은 첫머리가 아니다
+    ],
+)
+def test_family_for_letter_reads_the_addressee(text, family_id):
+    """(2026-12-10) 편지 첫머리에서 부른 부모("미정이에게", "Dear 순영")의 가족을 찾는다."""
+    assert materials_loader.family_for_letter(text) == family_id
+
+
+@pytest.mark.parametrize(
+    "text, day",
+    [
+        ("미정이에게\n안녕\n2028년 3월 5일 서윤이가", date(2028, 3, 5)),
+        ("순영이에게\n안녕\n2024. 11. 2.\n서윤", date(2024, 11, 2)),
+        ("미정이에게\n2025년 1월 1일에 이사했어\n잘 지내\n다음에 또 쓸게\n서윤", None),  # 끝 세 줄 밖의 날짜는 편지 날이 아니다
+        ("미정이에게\n안녕\n2027년 2월 30일 서윤이가", None),  # 있을 수 없는 날
+    ],
+)
+def test_letter_date_reads_the_sign_off(text, day):
+    """(2026-12-10) 편지 끝에 적은 날("2028년 3월 5일 서윤이가")을 읽는다. 자녀 나이를 이 날로 센다."""
+    assert materials_loader.letter_date(text) == day
+
+
+def test_plain_letter_file_needs_no_header(tmp_path):
+    """(2026-12-10) 머리말(---) 없이 편지 글만 있는 파일도 읽는다: 첫머리 "순영이에게"로 가족 p02,
+    끝의 "2028년 11월 1일 서윤이가"로 서윤 27살. #으로 시작하는 줄도 편지 글로 둔다."""
+    path = tmp_path / "s90_그냥편지.txt"
+    path.write_text("순영이에게\n\n# 이것도 편지 글이야\n잘 지내?\n\n2028년 11월 1일 서윤이가\n", encoding="utf-8")
+    letter = materials_loader.load_letter(path)
+    assert (letter.family_id, letter.child_age, letter.avoid) == ("p02", 27, [])
+    assert letter.text.startswith("순영이에게") and "# 이것도 편지 글이야" in letter.text

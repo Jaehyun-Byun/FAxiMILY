@@ -20,8 +20,11 @@ ERA_DIR = ROOT / "Data_era"  # 시대 사건과 시대 말 (모든 가족이 같
 OUT_DIR = ROOT / "out"  # 실행 결과 (Git에 올라가지 않는다)
 
 # 새 답장 실행에서 가족과 자녀 나이를 따로 고르지 않았을 때 쓰는 기본 가정.
-DEFAULT_FAMILY_ID = os.getenv("INKBACK_DEFAULT_FAMILY", "p01")
+DEFAULT_FAMILY_ID = os.getenv("INKBACK_DEFAULT_FAMILY", "p01")  # 편지에 받는 사람 이름(미정이에게)이 있으면 그 가족으로 간다 (run_engine)
 DEFAULT_CHILD_AGE = int(os.getenv("INKBACK_DEFAULT_CHILD_AGE", "25"))
+# 편지를 쓰는 사람(서윤)의 생일 (2026-12-10). 어느 부모에게 보내든 나이는 이 생일로 센다: 2026년 12월이면 25살.
+# 편지 끝 날짜가 2028년이면 27살, 2024년이면 23살이 되고, 같은 나이의 부모가 답한다 (run_engine, simulate)
+WRITER_BIRTH_DATE = os.getenv("INKBACK_WRITER_BIRTH", "2001-03-06")
 
 # 기억 DB (3단계 기억 검색). .env의 INKBACK_MEMORY_DB에 주소가 있으면 DB에서 찾고, 없으면 대역이 돈다.
 # 주소는 memory_store.py가 쓸 때마다 읽는다 (테스트가 바꿔 끼울 수 있게). 자세한 것은 MEMORY_DB.md
@@ -62,6 +65,11 @@ IMAGE_MODEL = os.getenv("INKBACK_IMAGE_MODEL", "gemini-nano-banana-2.1")
 # 가족 폴더의 그 시절 부모 사진(looks_25.jpg 같은 파일)을 이미지 모델에 함께 보내 닮게 그릴까. on일 때만 보낸다.
 # 진짜 가족의 사진이 Google로 나가므로 가족에게 쓰임새를 알리고 동의를 받은 뒤에만 켠다 (기본은 off)
 PHOTO_REFERENCE = os.getenv("INKBACK_PHOTO_REFERENCE", "off").strip().lower() == "on"
+# 편지지 (8단계, 2026-12-10). sheet: Gemini가 그린 시대별 빈 편지지(letter_papers/) 위에 쓴다 / drawn: 코드가 그린 편지지
+PAPER = os.getenv("INKBACK_PAPER", "sheet").strip().lower()
+# 손글씨 다듬기 (가): 글꼴 손글씨를 Gemini로 볼펜 손글씨처럼 다듬는다 (장마다 약 0.04달러). Gemini 키가 없거나 가짜 모드면 하지 않는다
+RESTYLE = os.getenv("INKBACK_RESTYLE", "on").strip().lower() == "on"
+RESTYLE_MIN_MATCH = float(os.getenv("INKBACK_RESTYLE_MIN_MATCH", "0.93"))  # 다듬은 글자를 다시 읽어 이만큼 같아야 쓴다
 
 
 def has_api_key() -> bool:

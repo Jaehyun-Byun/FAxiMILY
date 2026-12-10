@@ -28,7 +28,7 @@ import httpx
 import config
 
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-ASPECT = "3:2"  # 그 시절 사진관 인화지(4x6인치, 10x15cm)의 비율
+ASPECT = "3:2"  # 그 시절 사진관 인화지(4x6인치, 10x15cm)의 비율. 편지지 다듬기(paper_restyle)는 aspect="3:4"를 따로 준다
 TIMEOUT = 90  # 초. 그림 한 장은 보통 10~30초 걸린다. 팩스 서버가 엔진 전체를 300초까지 기다리므로 길게 두지 않는다
 
 
@@ -36,18 +36,22 @@ class ImageError(RuntimeError):
     """이미지 모델이 그림을 주지 않았다 (키 없음, 요청이 막힘, 빈 답, 접속 문제)."""
 
 
-def generate(prompt: str, *, reference: tuple[bytes, str] | None = None, model: str | None = None) -> tuple[bytes, str]:
-    """장면 글(과 참고 사진)을 보내고 그림 한 장의 (바이트, 형식)을 돌려준다. reference는 (사진 바이트, "image/jpeg")."""
+def generate(
+    prompt: str, *, reference: tuple[bytes, str] | list[tuple[bytes, str]] | None = None, model: str | None = None, aspect: str | None = None
+) -> tuple[bytes, str]:
+    """장면 글(과 참고 사진)을 보내고 그림 한 장의 (바이트, 형식)을 돌려준다. reference는 (사진 바이트, "image/jpeg").
+
+    참고 사진이 여럿이면 목록으로 준다 (보낸 순서대로 첫째, 둘째 그림. 편지지 다듬기가 1장을 함께 보낸다).
+    """
     key = os.getenv("GEMINI_API_KEY", "")
     if not key:
         raise ImageError("GEMINI_API_KEY가 없다 (.env)")
     parts: list[dict] = [{"text": prompt}]
-    if reference:
-        data, mime = reference
+    for data, mime in [reference] if isinstance(reference, tuple) else reference or []:
         parts.append({"inlineData": {"mimeType": mime, "data": base64.b64encode(data).decode("ascii")}})
     body = {
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": ASPECT}},
+        "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": aspect or ASPECT}},
     }
     try:
         response = httpx.post(

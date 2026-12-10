@@ -95,7 +95,8 @@ def main() -> int:
         talk = run_folder.read(run_dir, "talk.json")
         thread, letter_no = talk.thread, talk.exchange.n
     else:
-        thread, letter_no = request.thread, len(run_folder.read(run_dir, "history.json").exchanges) + 1
+        # 1단계가 편지의 받는 사람으로 가족을 바꿨을 수 있어 실행 폴더의 주문서를 다시 읽는다
+        thread, letter_no = run_folder.read(run_dir, "request.json").thread, len(run_folder.read(run_dir, "history.json").exchanges) + 1
     result = {
         "run_id": run_dir.name,
         "content": reply.body,

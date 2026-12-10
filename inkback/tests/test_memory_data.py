@@ -1,4 +1,4 @@
-# (2026-12-05) @Jaehyun-Byun 데모 페르소나(p02 김미정, p03 이순영)의 전처리 결과가 원문과 맞고, 답장 시점마다 그 부모가 모르는 것(뒤의 사건, 아직 만나지 않은 사람, 아직 없던 말)이 새어 들지 않는지 확인하는 테스트입니다.
+# (2026-12-05) @Jaehyun-Byun 데모 페르소나(p01 김미정, p02 이순영)의 전처리 결과가 원문과 맞고, 답장 시점마다 그 부모가 모르는 것(뒤의 사건, 아직 만나지 않은 사람, 아직 없던 말)이 새어 들지 않는지 확인하는 테스트입니다.
 
 from datetime import date
 
@@ -7,7 +7,7 @@ import pytest
 import data_shapes
 import materials_loader
 
-DEMO = ("p02", "p03")
+DEMO = ("p01", "p02")
 
 
 @pytest.fixture(scope="module")
@@ -62,29 +62,29 @@ def test_no_later_words_at_any_answer_moment(family_id, era):
 
 def test_young_parents_do_not_know_what_comes_next():
     """같은 나이 규칙의 데모 장면 세 가지."""
-    # 이순영 26살(지훈이를 낳고 엿새째): 두 달 뒤의 IMF를 모른다. 27살(실직한 여름)에는 안다
-    p03 = materials_loader.load_family("p03")
+    # 이순영 26살(서윤이를 낳고 엿새째): 두 달 뒤의 IMF를 모른다. 27살(실직한 여름)에는 안다
+    p02 = materials_loader.load_family("p02")
     imf_at = {
-        age: [card.id for card in p03.cards_known(as_of=p03.snapshot_at(age).as_of, parent_age=age) if "imf_bailout" in card.era_events]
+        age: [card.id for card in p02.cards_known(as_of=p02.snapshot_at(age).as_of, parent_age=age) if "imf_bailout" in card.era_events]
         for age in (26, 27)
     }
-    assert p03.snapshot_at(26).as_of == date(1997, 9, 9)
+    assert p02.snapshot_at(26).as_of == date(1997, 9, 9)
     assert imf_at[26] == [] and imf_at[27]
 
-    # 김미정 27살(서연이를 낳고 엿새째): 3월 29일의 인천공항 개항(m_067)과 4월의 회사 폐업(m_068)을 모른다
-    p02 = materials_loader.load_family("p02")
-    at_27 = {card.id for card in p02.cards_known(as_of=p02.snapshot_at(27).as_of, parent_age=27)}
+    # 김미정 27살(서윤이를 낳고 엿새째): 3월 29일의 인천공항 개항(m_067)과 4월의 회사 폐업(m_068)을 모른다
+    p01 = materials_loader.load_family("p01")
+    at_27 = {card.id for card in p01.cards_known(as_of=p01.snapshot_at(27).as_of, parent_age=27)}
     assert not {"m_067", "m_068"} & at_27
 
     # 김미정 23살(입사 첫해 겨울): 이듬해 봄에 만날 태호 씨를 모른다
-    at_23 = p02.snapshot_at(23).as_of
-    assert "taeho" not in {person.id for person in p02.people_known(at_23)}
-    assert not [card.id for card in p02.cards_known(as_of=at_23, parent_age=23) if "taeho" in card.people]
+    at_23 = p01.snapshot_at(23).as_of
+    assert "taeho" not in {person.id for person in p01.people_known(at_23)}
+    assert not [card.id for card in p01.cards_known(as_of=at_23, parent_age=23) if "taeho" in card.people]
 
 
 def test_relationships_change_with_the_date():
     """태호 씨는 만난 해에는 엔지니어, 다음엔 남자친구, 결혼한 뒤에야 자녀에게 '네 아빠'다."""
-    taeho = next(person for person in materials_loader.load_family("p02").people if person.id == "taeho")
+    taeho = next(person for person in materials_loader.load_family("p01").people if person.id == "taeho")
     assert taeho.role_on(date(1997, 12, 28)) is None  # 아직 모른다
     assert taeho.role_on(date(1998, 11, 25)).to_child == ""  # 남자친구일 때는 자녀에게 '아빠'가 아니다
     assert taeho.role_on(date(2001, 3, 12)).to_child == "네 아빠"
@@ -92,12 +92,12 @@ def test_relationships_change_with_the_date():
 
 def test_signature_reads_age_in_korean():
     assert [data_shapes.korean_age(age) for age in (20, 23, 26, 30, 35)] == ["스무", "스물세", "스물여섯", "서른", "서른다섯"]
-    assert materials_loader.load_family("p02").voice.sign(23) == "스물세 살의 엄마가"
+    assert materials_loader.load_family("p01").voice.sign(23) == "스물세 살의 엄마가"
     with pytest.raises(ValueError):
         data_shapes.korean_age(0)
 
 
-@pytest.mark.parametrize(("family_id", "person_id"), [("p02", "taeho"), ("p03", "seongho")])
+@pytest.mark.parametrize(("family_id", "person_id"), [("p01", "taeho"), ("p02", "seongho")])
 def test_people_met_later_have_names(family_id, person_id):
     """배우자처럼 나중에 만나는 사람은 이름(names)이 있어야 자동 점검과 6단계가 "아직 모르는 사람"을 잡는다."""
     family = materials_loader.load_family(family_id)

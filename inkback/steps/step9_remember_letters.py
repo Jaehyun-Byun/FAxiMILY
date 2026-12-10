@@ -49,10 +49,10 @@ AHEAD = re.compile(r"(다음|내일|모레|주말|[월화수목금토일]요일|
 
 # 결과 예시 (studio의 "예시로 채우기")
 EXAMPLE = {
-    "thread": "p01",
+    "thread": "p99",
     "exchange": {
         "n": 1,
-        "run_id": "20261208-120000_s01_p01_v5",
+        "run_id": "20261208-120000_s01_p99_v5",
         "sent_on": "2026-12-08",
         "as_of": None,
         "parent_age": 25,
@@ -67,7 +67,7 @@ EXAMPLE = {
         ],
     },
     "closed": [],
-    "saved_to": "out/threads/p01/thread.json",
+    "saved_to": "out/threads/p99/thread.json",
     "in_db": False,
 }
 

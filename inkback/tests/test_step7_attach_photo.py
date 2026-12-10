@@ -30,10 +30,10 @@ def photo_run(runs_dir, dated_family):
     def make(*, scene=SCENE):
         request = make_request(family_id="t09", child_age=26, settings=SETTINGS)
         family = materials_loader.load_family("t09")
-        run_dir = run_folder.create(request, family, letter_text="은숙아, 나는 2026년의 지훈이야. 요즘 회사 일이 힘들어.")
+        run_dir = run_folder.create(request, family, letter_text="은숙아, 나는 2026년의 서윤이야. 요즘 회사 일이 힘들어.")
         for step in (step1_read_child_letter, step2_decide_parent_age):
             assert run_folder.run_step(step, run_dir).status == "done", step.NAME
-        run_folder.write(run_dir, "reply.json", {"body": "지훈아, 반가워.", "cited": [], **scene})
+        run_folder.write(run_dir, "reply.json", {"body": "서윤아, 반가워.", "cited": [], **scene})
         return run_dir
 
     return make

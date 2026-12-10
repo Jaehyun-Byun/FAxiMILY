@@ -22,6 +22,7 @@ import argparse
 import sys
 from pathlib import Path
 
+import materials_loader
 import run_folder
 from steps import ALL_STEPS
 
@@ -41,7 +42,41 @@ def run(run_dir: Path, *, until: int | None = None, redo: int | None = None, rep
             report(step, result)
         if result.status != "done":
             break
+        if step.STEP == 1:
+            _send_to_addressee(run_dir)
+            _age_from_letter_date(run_dir)
     return results
+
+
+def _send_to_addressee(run_dir: Path) -> None:
+    """편지 첫머리에서 부른 부모("미정이에게", "Dear 순영")의 가족으로 실행을 보낸다 (2026-12-10).
+
+    고른 가족과 같거나 아무도 부르지 않았으면 그대로 둔다. 부르는 쪽(서버, simulate, studio)이 고른 가족보다 편지가 앞선다.
+    """
+    letter = run_folder.read(run_dir, "letter.json")
+    family_id = materials_loader.family_for_letter(letter.text)
+    if family_id and family_id != run_folder.read(run_dir, "request.json").family_id:
+        run_folder.retarget(run_dir, materials_loader.load_family(family_id))
+
+
+
+def _age_from_letter_date(run_dir: Path) -> None:
+    """편지 끝에 적은 날("2028년 3월 5일 서윤이가")로 자녀 나이를 다시 센다 (2026-12-10, 데모용).
+
+    2028년이라 쓰면 지금보다 두 살 위, 2024년이라 쓰면 두 살 아래의 서윤이 되고, 같은 나이 규칙에 따라
+    그 나이의 부모가 답한다. 나이는 편지 쓰는 서윤의 생일(config.WRITER_BIRTH_DATE)로 세므로 미정에게든 순영에게든 같다.
+    날이 없으면 부르는 쪽이 준 나이 그대로.
+    보낸 날(sent_on)도 편지 끝 날짜로 둔다 (2026-12-10 멀티턴 데모: 같은 날 연달아 돌려도 편지 날짜만큼 시간이 흘러
+    부모의 답장 시점(as_of)이 그만큼 나아가고, 지난 편지 목록의 날짜도 편지에 적힌 날이 된다).
+    """
+    day = materials_loader.letter_date(run_folder.read(run_dir, "letter.json").text)
+    if day is None:
+        return
+    age = materials_loader.writer_age_on(day)  # 가족 데이터 속 자녀 생일이 아니라 편지 쓰는 서윤의 생일로
+    if not 1 <= age <= 130:
+        return
+    request = run_folder.read(run_dir, "request.json")
+    run_folder.write(run_dir, "request.json", request.model_copy(update={"child_age": age, "written_on": day, "sent_on": day}))
 
 
 def main(argv: list[str] | None = None) -> int:

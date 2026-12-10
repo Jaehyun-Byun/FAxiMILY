@@ -54,6 +54,17 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "memorydb: 기억 DB(Docker)가 켜져 있어야 도는 테스트. 꺼져 있으면 건너뛴다")
 
 
+# 시험 전용 가족 (2026-12-10): 데모에서 뺀 p99 박선영(58살에 떠난 엄마, 스냅샷 없음)을 여기 두고 테스트에서만 찾게 한다.
+# 가정 모드와 스냅샷 없는 가족처럼 데모 두 가족(김미정, 이순영)으로는 시험할 수 없는 길을 지킨다
+FIXTURE_FAMILIES = Path(__file__).resolve().parent / "fixtures" / "families"
+
+
+@pytest.fixture(autouse=True)
+def fixture_families(monkeypatch):
+    """테스트에서는 tests/fixtures/families의 가족(p99)도 찾는다."""
+    monkeypatch.setattr(materials_loader, "FAMILY_DIRS", (*materials_loader.FAMILY_DIRS, FIXTURE_FAMILIES))
+
+
 @pytest.fixture(autouse=True)
 def no_real_api_key(monkeypatch):
     """어떤 테스트도 진짜 API를 부르지 않게 .env의 키를 뺀다. 가짜 Claude가 필요하면 fake_claude를 쓴다.
@@ -62,6 +73,8 @@ def no_real_api_key(monkeypatch):
     """
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    # 키를 다시 넣는 테스트(7단계 사진)에서도 8단계 손글씨 다듬기(Gemini)는 돌지 않게 끈다 (2026-12-10)
+    monkeypatch.setattr(config, "RESTYLE", False)
 
 
 @pytest.fixture(autouse=True)
@@ -116,7 +129,7 @@ def memorydb(monkeypatch, memory_db_problem):
         conn.commit()
 
 
-# 날짜가 있는 시험 가족: 1971년생 최은숙(엄마)과 1997-09-03에 태어난 아들 지훈.
+# 날짜가 있는 시험 가족: 1971년생 최은숙(엄마)과 1997-09-03에 태어난 아들 서윤.
 # 26살 답장 시점(1997-09-09)에는 두 달 뒤의 IMF(m_4)와 이듬해의 실직(m_5)을 모른다.
 DATED_FAMILY = {
     "profile.json": {
@@ -124,22 +137,22 @@ DATED_FAMILY = {
         "relation": "엄마",
         "parent_birth_date": "1971-01-01",
         "parent_birth_precision": "year",
-        "child_name": "지훈",
+        "child_name": "서윤",
         "child_relation": "아들",
         "child_birth_date": "1997-09-03",
         "life": [{"age_from": 19, "age_to": 27, "place": "청주", "doing": "은행 창구 직원"}],
     },
-    "voice.json": {"address": "지훈아", "signature": "{나이} 살의 엄마가"},
+    "voice.json": {"address": "서윤아", "signature": "{나이} 살의 엄마가"},
     "memories.json": [
         {"id": "m_1", "age": 19, "occurred_on": "1990-01-08", "date_precision": "day", "event": "은행 창구에 첫 출근했다", "importance": 4},
-        {"id": "m_2", "age": 26, "occurred_on": "1997-09-03", "date_precision": "day", "event": "지훈이를 낳았다", "importance": 5},
+        {"id": "m_2", "age": 26, "occurred_on": "1997-09-03", "date_precision": "day", "event": "서윤이를 낳았다", "importance": 5},
         {"id": "m_3", "age": 26, "occurred_on": "1997-09-07", "date_precision": "season", "event": "TV의 기아자동차 위기 뉴스를 흘려들었다"},
         {"id": "m_4", "age": 26, "occurred_on": "1997-11-21", "date_precision": "day", "event": "IMF가 터졌다. 은행이 흔들렸다", "importance": 5},
         {"id": "m_5", "age": 27, "occurred_on": "1998-06-29", "date_precision": "day", "event": "은행이 퇴출되어 회사에서 잘렸다", "importance": 5},
         {"id": "m_6", "age": 25, "occurred_on": "1996-04-14", "date_precision": "day", "event": "결혼식을 올렸다", "visible_to_child": False},
     ],
     "snapshots.json": [
-        {"age": 26, "as_of": "1997-09-09", "title": "지훈이를 낳고 엿새째", "child_stage": "갓 태어남", "sources": ["m_2", "m_3"]},
+        {"age": 26, "as_of": "1997-09-09", "title": "서윤이를 낳고 엿새째", "child_stage": "갓 태어남", "sources": ["m_2", "m_3"]},
         {"age": 27, "as_of": "1998-07-20", "title": "실직한 여름", "child_stage": "자라는 중", "sources": ["m_5"]},
     ],
 }

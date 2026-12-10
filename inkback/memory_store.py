@@ -11,8 +11,8 @@
 
 그 밖의 명령
   python memory_store.py status                                   가족별로 무엇이 몇 개 들어 있나
-  python memory_store.py show p03 26                              26살 답장 시점에 그 부모가 아는 것과 아직 모르는 것
-  python memory_store.py search p03 26 "회사에서 잘릴까 봐 무서워"   편지와 비슷한 카드 5장 (-k로 장수)
+  python memory_store.py show p02 26                              26살 답장 시점에 그 부모가 아는 것과 아직 모르는 것
+  python memory_store.py search p02 26 "회사에서 잘릴까 봐 무서워"   편지와 비슷한 카드 5장 (-k로 장수)
   python memory_store.py reset                                    표를 모두 지우고 빈 표를 다시 만든다
 
 검색 규칙 (search)

@@ -1,0 +1,4 @@
+[
+  {"id": "persona_doc", "file": "persona_source.md", "kind": "페르소나 문서", "title": "개요와 페르소나 2, 이순영 (1971년생)", "collected_on": "2026-12-05", "note": "받은 그대로 둔다 (오타 포함: 건널다, 입덛이, 도울다). 기억 카드의 source_text는 이 파일의 문장을 그대로 옮긴 것이다"},
+  {"id": "augmented", "file": "augmented.md", "kind": "증강", "title": "그해 있을 법한 일로 지어 넣은 기억 카드 (인터뷰 아님)", "collected_on": "2026-12-10", "note": "augment_cards로 만들었다. 진짜 기록과 가르려고 카드 tags에 '증강'을 단다"}
+]

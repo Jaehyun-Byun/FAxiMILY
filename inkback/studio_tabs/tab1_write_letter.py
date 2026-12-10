@@ -119,7 +119,7 @@ with left:
         st.stop()
     age = int(st.number_input("자녀 나이", min_value=1, max_value=130, value=config.DEFAULT_CHILD_AGE))
     persona = step2_decide_parent_age.decide(family, age)
-    moment = f": {persona.moment}" if persona.moment else ""  # 답장 시점(스냅샷)의 한 줄, 예: 지훈이를 낳고 엿새째
+    moment = f": {persona.moment}" if persona.moment else ""  # 답장 시점(스냅샷)의 한 줄, 예: 서윤이를 낳고 엿새째
     st.caption(f"→ {answer_moment.when(persona)}, {persona.parent_age}살의 {family.parent_name} ({persona.mode} 모드){moment}")
     text = st.text_area(f"{family.child_name}의 편지", height=220, placeholder=f"{family.relation}, ...")
     fake = st.toggle("가짜 모드 (Claude 대신 예시 답, 무료)", value=not config.has_api_key())

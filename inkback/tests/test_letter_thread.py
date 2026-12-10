@@ -27,13 +27,13 @@ def exchange(run_id: str, n: int = 1, *, reply: str = "응, 반가워.", open_ca
     )
 
 
-@pytest.mark.parametrize("name", ["p01", "p01_가짜", "서연-2", "Family_3"])
+@pytest.mark.parametrize("name", ["p99", "p99_가짜", "서윤-2", "Family_3"])
 def test_good_names(name, threads_dir):
     assert letter_thread.check_name(name) == name
     assert letter_thread.folder(name) == threads_dir / name
 
 
-@pytest.mark.parametrize("name", ["../밖", "a/b", "a\\b", "a b", "a.b", "p01:"])
+@pytest.mark.parametrize("name", ["../밖", "a/b", "a\\b", "a b", "a.b", "p99:"])
 def test_names_that_could_leave_the_folder_are_refused(name):
     """묶음 이름은 폴더 이름이 된다. 경로를 바꾸는 글자(/, \\, ., :)와 빈칸은 받지 않는다. 주문서(request.json)도 같은 규칙이다."""
     with pytest.raises(ValueError, match="한글, 영문, 숫자, _, -만 쓴다"):
@@ -44,8 +44,8 @@ def test_names_that_could_leave_the_folder_are_refused(name):
 
 def test_default_name_keeps_fake_replies_apart():
     """팩스 서버와 studio의 기본 묶음은 가족 id다. 가짜 모드의 예시 답장은 진짜 묶음에 섞이지 않게 따로 쌓는다."""
-    assert letter_thread.default_name("p01") == "p01"
-    assert letter_thread.default_name("p01", fake=True) == "p01_가짜"
+    assert letter_thread.default_name("p99") == "p99"
+    assert letter_thread.default_name("p99", fake=True) == "p99_가짜"
 
 
 def test_empty_or_new_thread_has_no_letters(threads_dir):
@@ -82,11 +82,11 @@ def test_numbered_copies_only_when_the_number_changes():
 
 def test_another_familys_thread_is_refused(threads_dir, runs_dir):
     """한 묶음에는 한 가족의 편지만 쌓인다. 묶음 파일에도, 새 실행 폴더를 만들 때도 막는다."""
-    letter_thread.append("함께", exchange("r1"), family_id="p02")
-    with pytest.raises(ValueError, match="가족 p02의 편지 묶음이라"):
+    letter_thread.append("함께", exchange("r1"), family_id="p01")
+    with pytest.raises(ValueError, match="가족 p01의 편지 묶음이라"):
         letter_thread.append("함께", exchange("r2"), family_id="t01")
     assert len(letter_thread.load("함께").exchanges) == 1
-    with pytest.raises(ValueError, match="가족 p02의 묶음이다"):
+    with pytest.raises(ValueError, match="가족 p01의 묶음이다"):
         run_folder.create(make_request(thread="함께"), make_family(), letter_text="엄마, 안녕.")
     assert not runs_dir.exists() or not any(runs_dir.iterdir())
 

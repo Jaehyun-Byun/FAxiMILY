@@ -81,7 +81,7 @@ def new_run_form() -> None:
 
     child_age = int(st.number_input("자녀 나이", min_value=1, max_value=130, value=age))
     persona = step2_decide_parent_age.decide(family, child_age)
-    moment = f": {persona.moment}" if persona.moment else ""  # 답장 시점(스냅샷)의 한 줄, 예: 지훈이를 낳고 엿새째
+    moment = f": {persona.moment}" if persona.moment else ""  # 답장 시점(스냅샷)의 한 줄, 예: 서윤이를 낳고 엿새째
     st.caption(f"→ {answer_moment.when(persona)}, {persona.parent_age}살의 {family.parent_name} ({persona.mode} 모드){moment}")
 
     use_photo = False

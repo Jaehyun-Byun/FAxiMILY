@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS store_info (
 
 -- 가족: 답장을 쓰는 부모 한 사람과 편지를 보내는 자녀 한 사람
 CREATE TABLE IF NOT EXISTS families (
-    family_id              text PRIMARY KEY,                 -- 폴더 이름 앞부분, 예: p02
+    family_id              text PRIMARY KEY,                 -- 폴더 이름 앞부분, 예: p01
     parent_name            text NOT NULL,
     relation               text NOT NULL,                    -- 자녀가 부르는 말: 엄마, 아빠
     parent_birth_date      date NOT NULL,

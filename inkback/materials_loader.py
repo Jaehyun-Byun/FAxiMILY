@@ -21,6 +21,8 @@ start_run()     시험 편지 한 통으로 새 실행 폴더를 만든다 (simu
 """
 
 import json
+import re
+from datetime import date
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, Template, meta
@@ -35,7 +37,7 @@ LETTER_KEYS = ("family", "age", "avoid")
 
 
 def family_folders() -> dict[str, Path]:
-    """가족 id와 폴더를 짝지어 돌려준다. 폴더 이름 "p01_박선영"에서 "_" 앞이 id다."""
+    """가족 id와 폴더를 짝지어 돌려준다. 폴더 이름 "p01_김미정"에서 "_" 앞이 id다."""
     found: dict[str, Path] = {}
     for base in FAMILY_DIRS:
         if not base.is_dir():
@@ -140,8 +142,64 @@ def load_era_culture() -> list[data_shapes.EraCulture]:
     return sorted(items, key=lambda item: item.since)
 
 
+def given_name(full_name: str) -> str:
+    """성을 뗀 이름 (세 글자 이름만): 김미정 -> 미정. 두 글자나 네 글자 이상은 그대로."""
+    name = full_name.strip()
+    return name[1:] if len(name) == 3 else name
+
+
+def addressee_pattern(full_name: str) -> re.Pattern:
+    """편지 첫머리에서 받는 사람을 부르는 말: "미정이에게", "미정에게", "미정아", "Dear 미정", "To. 김미정"."""
+    names = "|".join(re.escape(name) for name in dict.fromkeys((full_name.strip(), given_name(full_name))))
+    return re.compile(rf"(?:dear|to\.?)\s*(?:{names})|(?:{names})\s*(?:이)?\s*(?:에게|께|아|야)(?![가-힣])", re.IGNORECASE)
+
+
+def family_for_letter(text: str, lines: int = 3) -> str | None:
+    """편지 첫머리(빈 줄을 뺀 앞 세 줄)에서 부른 부모의 가족 id. "미정이에게"면 김미정의 가족.
+
+    (2026-12-10) 자녀는 받는 부모의 이름을 적어 보낸다. 부른 부모가 꼭 한 가족일 때만 돌려주고,
+    아무도 부르지 않았거나 두 가족 이상이 걸리면 None (부르는 쪽이 고른 가족을 그대로 쓴다).
+    """
+    head = "\n".join([line for line in text.splitlines() if line.strip()][:lines])
+    found = []
+    for family_id in list_families():
+        try:
+            name = _read_json(family_folder(family_id) / "profile.json").get("parent_name", "")
+        except (OSError, ValueError):
+            continue
+        if name and addressee_pattern(name).search(head):
+            found.append(family_id)
+    return found[0] if len(found) == 1 else None
+
+
+DATE_PATTERN = re.compile(r"(\d{4})\s*(?:년|[.\-/])\s*(\d{1,2})\s*(?:월|[.\-/])\s*(\d{1,2})\s*(?:일)?")
+
+
+def writer_age_on(day: date) -> int:
+    """편지를 쓰는 서윤의 그날 만 나이 (config.WRITER_BIRTH_DATE로 센다). 부모마다 데이터 속 자녀 생일이 달라도
+    편지를 쓰는 사람은 한 사람이라, 미정에게 보내든 순영에게 보내든 같은 날이면 같은 나이다 (2026-12-10)."""
+    born = date.fromisoformat(config.WRITER_BIRTH_DATE)
+    return day.year - born.year - ((day.month, day.day) < (born.month, born.day))
+
+
+def letter_date(text: str, lines: int = 3) -> date | None:
+    """편지 끝(빈 줄을 뺀 마지막 세 줄)에 자녀가 적은 날: "2028년 3월 5일 서윤이가", "2028. 3. 5." (2026-12-10).
+
+    데모를 쉽게 하려고, 자녀 나이를 오늘이 아니라 이 날로 센다 (2028년이라 쓰면 지금보다 두 살 위의 서윤).
+    여러 개면 마지막 것. 없거나 있을 수 없는 날(2월 30일)이면 None.
+    """
+    tail = "\n".join([line for line in text.splitlines() if line.strip()][-lines:])
+    found = None
+    for match in DATE_PATTERN.finditer(tail):
+        try:
+            found = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        except ValueError:
+            continue
+    return found
+
+
 def family_label(family_id: str) -> str:
-    """"p01 박선영(엄마), 민지". 가족을 읽지 못하면 그렇다고 붙인다."""
+    """"p01 김미정(엄마), 서윤". 가족을 읽지 못하면 그렇다고 붙인다."""
     try:
         family = load_family(family_id)
     except (OSError, ValueError):
@@ -174,10 +232,22 @@ def find_letter(key: str) -> Path:
 
 
 def load_letter(path: Path) -> data_shapes.LetterFile:
-    """머리말과 본문을 읽는다. 같은 이름의 사진(s05_사진.jpg 등)이 있으면 함께 묶는다."""
+    """머리말과 본문을 읽는다. 같은 이름의 사진(s05_사진.jpg 등)이 있으면 함께 묶는다.
+
+    (2026-12-10) --- 줄이 없으면 파일 전체가 편지 글이다 (진짜 편지처럼 넣는 시험). 그때 받을 가족은 첫머리에서 부른 부모
+    ("미정이에게"), 자녀 나이는 끝에 적은 날("2026년 12월 10일 서윤이가")의 서윤 나이로 정한다. 부르지 않았으면 기본 가족,
+    날짜가 없으면 서윤의 오늘 나이.
+    """
     lines = path.read_text(encoding="utf-8").splitlines()
     if "---" not in lines:
-        raise ValueError(f"{path.name}: 머리말과 본문 사이에 --- 줄이 없다")
+        text = "\n".join(lines).strip()
+        day = letter_date(text)
+        lines = [
+            f"family: {family_for_letter(text) or config.DEFAULT_FAMILY_ID}",
+            f"age: {writer_age_on(day or date.today())}",
+            "---",
+            *lines,
+        ]
     cut = lines.index("---")
 
     header: dict[str, str] = {}

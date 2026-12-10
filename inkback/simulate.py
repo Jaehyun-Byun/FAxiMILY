@@ -10,8 +10,8 @@ python simulate.py s01 --dry           4단계 지시서까지만 만들고 보�
 python simulate.py s01 --fake          가짜 모드: Claude 대신 예시 답을 쓴다 (무료, 흐름 시험)
 python simulate.py s05 --photo --read  손글씨 사진을 1단계에서 읽기만 하고, 읽은 글을 정답과 맞춰 본다 (Claude 1번)
 python simulate.py s05 --photo         손글씨 사진으로 끝까지 (Claude 2번: 사진 읽기, 답장 쓰기)
-python simulate.py "엄마 나 잠이 안 와" --family p01 --age 25      직접 쓴 편지
-python simulate.py "미정아 또 썼어" --family p02 --thread p02 --fake   편지 묶음 p02로 이어 보낸다 (부모가 앞의 편지를 기억한다)
+python simulate.py "순영이에게, 잠이 안 와" --family p01 --age 25   직접 쓴 편지 (첫머리에서 부른 부모 p02이 답한다)
+python simulate.py "미정아 또 썼어" --family p01 --thread p01 --fake   편지 묶음 p01로 이어 보낸다 (부모가 앞의 편지를 기억한다)
 python simulate.py s01 --attach always --fake  답장에 그 시절 사진을 늘 붙인다 (auto: 몇 통에 한 번, never: 붙이지 않는다)
 
 사진 편지: Sample_input_letters/에 머리말 파일(s11_내편지.txt)과 같은 이름의 사진(s11_내편지.jpg)을 둔다.
@@ -19,7 +19,7 @@ python simulate.py s01 --attach always --fake  답장에 그 시절 사진을 �
 
 편지 묶음(--thread): 같은 이름으로 보낸 편지는 out/threads/<이름>/thread.json에 쌓이고(9단계 편지 기억), 다음 편지의
 부모는 앞의 편지를 기억한다. 주지 않으면 쌓지 않는 한 번짜리 편지다. 한 묶음에는 한 가족의 편지만 넣는다.
-묶음을 보고 지우기: python letter_thread.py list / show p02 / reset p02
+묶음을 보고 지우기: python letter_thread.py list / show p01 / reset p01
 
 더 고르기: --age 자녀 나이, --prompt 지시서 (v5 또는 reply_v5.txt, 예전 것과 비교하려면 v4, v3, v2, v1), --effort 생각 깊이
 지시서와 지시문 부품은 prompting/에 있다 (prompting/README.md). 고친 뒤 --dry로 지시문만 만들어 보면 무료다.
@@ -66,7 +66,7 @@ class Job:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="편지를 엔진에 넣고 답장을 편지 모양으로 보여 준다")
     parser.add_argument("letters", nargs="+", metavar="편지", help="시험 편지 id(s01), all, 또는 --family와 함께 직접 쓴 편지")
-    parser.add_argument("--family", metavar="ID", help="직접 쓴 편지를 받을 가족 (예: p01)")
+    parser.add_argument("--family", metavar="ID", help="직접 쓴 편지를 받을 가족 (예: p01). 편지 첫머리가 다른 부모를 부르면 그 부모가 답한다")
     parser.add_argument("--age", type=int, metavar="N", help="자녀 나이 (시험 편지의 나이 대신)")
     parser.add_argument("--photo", action="store_true", help="시험 편지의 본문 대신 같은 이름의 손글씨 사진을 넣는다 (1단계에서 Claude가 읽는다)")
     parser.add_argument("--read", action="store_true", help="1단계(편지 읽기)까지만: 읽은 글을 보여 주고 멈춘다")
@@ -157,9 +157,7 @@ def _jobs(args, settings: data_shapes.Settings) -> list[Job]:
         if args.photo:
             raise ValueError("--photo는 시험 편지에만 쓴다. 사진은 Sample_input_letters/에 머리말 파일(.txt)과 같은 이름으로 넣는다")
         family = materials_loader.load_family(args.family)
-        age = args.age or family.child_age_on(date.today())
-        if age is None:
-            raise ValueError(f"가족 {args.family}의 자녀 생일이 없다. --age를 준다")
+        age = args.age or materials_loader.writer_age_on(date.today())  # 편지 쓰는 서윤의 오늘 나이 (어느 부모든 같다)
         _check_thread(args.thread, family.family_id)
         request = data_shapes.Request(family_id=family.family_id, child_age=age, source="sim", settings=settings, thread=args.thread)
         return [Job("직접 쓴 편지", partial(run_folder.create, request, family, letter_text=" ".join(args.letters)))]
@@ -216,8 +214,8 @@ def _check_key(args, jobs: list[Job]) -> None:
 
 
 def _header(label: str, run_dir: Path) -> str:
-    """━━ s01_취업 → p01 박선영 (1990년, 25살, 기억 모드)
-    ━━ s06_구조조정 → p03 이순영 (1997년 9월 9일, 26살, 기억 모드) 지훈이를 낳고 엿새째   ← 답장 시점(스냅샷)이 있으면
+    """━━ s01_취업 → p01 김미정 (1996년 11월 25일, 22살, 기억 모드) 4학년 가을, 음반회사 면접을 보고 결과를 기다리는 중
+    ━━ s06_구조조정 → p02 이순영 (1997년 9월 9일, 26살, 기억 모드) 서윤이를 낳고 엿새째   ← 답장 시점(스냅샷)이 있으면
     """
     request = run_folder.read(run_dir, "request.json")
     family = run_folder.read(run_dir, "family.json")
@@ -278,7 +276,7 @@ def _enclosed_and_remembered(run_dir: Path) -> list[str]:
     """7단계 사진 부록과 9단계 편지 기억이 한 일 한 줄씩.
 
     동봉  사진 한 장 ('97 12 24, 대역 (사진 자리)) 뒷면 "학교 앞 분식집에서"   <- 사진을 붙였으면
-    기억  묶음 p02의 3번째 편지로 쌓았다. 대화 카드 4장, 닫은 카드 1장           <- 묶음이 있으면 (없으면 한 번짜리라 쌓지 않았다)
+    기억  묶음 p01의 3번째 편지로 쌓았다. 대화 카드 4장, 닫은 카드 1장           <- 묶음이 있으면 (없으면 한 번짜리라 쌓지 않았다)
     """
     lines = []
     photo = run_folder.read(run_dir, "photo.json") if (run_dir / "photo.json").is_file() else None

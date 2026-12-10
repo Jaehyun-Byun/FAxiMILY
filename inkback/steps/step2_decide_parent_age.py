@@ -11,7 +11,7 @@
 
 답장 시점 (as_of)
   가족에게 그 나이의 스냅샷(snapshots.json)이 있으면, 그 날짜를 사는 부모가 답한다. 그 부모는 이날까지의 일만 안다.
-  예: 1971년생 이순영의 26살 스냅샷은 1997-09-09 "지훈이를 낳고 엿새째". 두 달 뒤의 IMF와 이듬해의 실직은 아직 모른다.
+  예: 1971년생 이순영의 26살 스냅샷은 1997-09-09 "서윤이를 낳고 엿새째". 두 달 뒤의 IMF와 이듬해의 실직은 아직 모른다.
   스냅샷이 없으면 as_of를 비운다. 3단계는 그 나이까지의 카드를 아는 것으로 본다.
 
 이어지는 편지 (지시서 v5, continue_thread)
@@ -36,7 +36,7 @@ OUTPUT = "persona.json"
 PHASE = 1  # 개발 몇 단계에서 만드는지
 
 # 아직 없는 단계를 대신할 결과 예시 (studio의 "예시로 채우기")
-EXAMPLE = {"family_id": "p01", "child_name": "민지", "child_age": 25, "parent_age": 25, "year": 1990, "mode": "기억"}
+EXAMPLE = {"family_id": "p99", "child_name": "민지", "child_age": 25, "parent_age": 25, "year": 1990, "mode": "기억"}
 
 
 def run(run_dir: Path) -> Path:
@@ -73,8 +73,8 @@ def continue_thread(persona: data_shapes.Persona, history: data_shapes.History, 
     day = persona.as_of
     if same_age:
         day += timedelta(days=max((sent_on - same_age[0].sent_on).days, 0))
-    known = [exchange.as_of for exchange in history.exchanges if exchange.as_of]
+    known = [exchange.as_of for exchange in same_age if exchange.as_of]
     if known:
-        day = max(day, max(known))  # 앞의 답장보다 이른 날로 돌아가지 않는다
+        day = max(day, max(known))  # 같은 나이에 쓴 앞의 답장보다 이른 날로 돌아가지 않는다 (편지 끝 날짜로 나이가 바뀌면 그 나이의 날을 따른다)
     day = min(day, date(persona.year, 12, 31))  # 해가 바뀌면 나이가 바뀐다 (나이는 연도 차이로 센다)
     return persona.model_copy(update={"as_of": day})

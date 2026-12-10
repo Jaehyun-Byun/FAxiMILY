@@ -29,7 +29,7 @@ reply_v3, v4는 한 장짜리가 아니라 부품(persona_prompting.txt 등)을 
                       talk 3단계가 고른 대화 카드 한 줄씩 (열린 것은 "(아직 답하지 않았다)" 같은 표시),
                       closeness 주고받은 횟수에 따른 친한 정도, since_last 지난 답장에서 흐른 때
   7 사진 부록     (v5) photo 이번 답장에 그 시절 사진을 붙이나 (photo_wanted. 켜지면 [출력 형식]에 사진 칸이 붙는다)
-그 나이의 스냅샷이 없는 가족(p01처럼)은 v2의 그날 칸이 비고, 답장 시점은 그해 전체("1990년")가 된다.
+그 나이의 스냅샷이 없는 가족(p99처럼)은 v2의 그날 칸이 비고, 답장 시점은 그해 전체("1990년")가 된다.
 """
 
 import hashlib
@@ -173,7 +173,7 @@ def _card_line(card: data_shapes.Card) -> str:
 def _card_full(card: data_shapes.Card, as_of: date | None, family: data_shapes.Family) -> str:
     """기억 카드 한 장을 날짜와 장면까지 한 줄로 (v2).
 
-    "[m_050] 1997년 가을, 26살 (요즘): TV에서 기아자동차가 위기라는 뉴스가 이어졌다 / 함께: 지훈이"
+    "[m_050] 1997년 가을, 26살 (요즘): TV에서 기아자동차가 위기라는 뉴스가 이어졌다 / 함께: 서윤이"
     날짜는 아는 만큼만 읽고(정밀도), 괄호에는 답장 시점에서 얼마 전인지 쓴다. 날짜가 없는 카드는 나이만.
     """
     head = f"{card.age}살"
@@ -210,7 +210,7 @@ def _child_stage(
 
 
 def _people_lines(family: data_shapes.Family, day: date, child: str, to_child: bool = True) -> list[str]:
-    """그날 아는 사람 한 줄씩: '성호 씨: 남편. 네 살 많고 대학을 나왔다. 지훈에게는 "네 아빠"'.
+    """그날 아는 사람 한 줄씩: '성호 씨: 남편. 네 살 많고 대학을 나왔다. 서윤에게는 "네 아빠"'.
 
     맨 앞은 부모가 그 사람을 부르는 말, 관계는 그날의 것(남자친구였다가 남편)이고,
     끝은 그때 자녀에게 그 사람을 말하는 말이다 (to_child=False면 뺀다. 자녀인 줄 모르는 v4). 아직 만나지 않은 사람과, 편지를 쓴 자녀는 넣지 않는다.
@@ -340,10 +340,12 @@ def _closeness(letter_no: int) -> str:
     if letter_no <= 1:
         return ""
     if letter_no == 2:
-        return "두 번째 편지라 아직은 조금 조심스럽다. 그래도 다시 온 편지가 반갑고, 지난번보다 한결 편하게 쓴다."
+        return "두 번째 편지라 아직은 조금 조심스럽다. 그래도 다시 온 편지가 반갑고, 지난번보다 한결 편하게 쓴다. 지난번에 궁금했던 것을 하나 묻는다."
     if letter_no <= 4:
-        return "편지가 몇 번 오가며 꽤 편해졌다. 가벼운 장난도 섞고, 지난번에 못 한 이야기도 조금 꺼낸다."
-    return "이제 편지로 친해진 친구다. 농담도 하고, 다른 데서는 잘 하지 않는 속 이야기도 털어놓는다."
+        return "편지가 몇 번 오가며 꽤 편해졌다. 말투가 한결 가까워지고, 가벼운 장난도 섞고, 지난번에 못 한 이야기도 조금 꺼낸다."
+    if letter_no <= 7:
+        return "이제 편지로 친해진 친구다. 농담도 하고, 답장을 기다린 마음도 숨기지 않고, 다른 데서는 잘 하지 않는 속 이야기도 털어놓는다."
+    return "오래 편지를 주고받은 단짝 같은 사이다. 서로의 버릇과 사정을 알고, 굳이 설명하지 않아도 통하는 이야기를 한다."
 
 
 def _since_last(history: data_shapes.History, persona: data_shapes.Persona, sent_on: date) -> str:

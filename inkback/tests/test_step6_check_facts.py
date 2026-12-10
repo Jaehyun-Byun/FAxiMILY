@@ -145,3 +145,11 @@ def test_fake_mode_passes_the_draft_with_warnings(new_run):
     assert (reply.body, reply.ps, reply.fixes) == (draft.body, draft.ps, [])
     assert reply.warnings == ['고친 뒤에도 남음: 시대에 없던 말 "카톡": 1995년에는 아직 없다 (그때 쓰던 것: 삐삐, 전화)']
     assert run_folder.read(run_dir, "run.json").steps["6"].calls[0].model == claude_api.FAKE_MODEL
+
+
+def test_lost_korean_opening_comes_back_on_its_own_line():
+    """(2026-12-10) 첫 문장을 지우다 "서윤에게" 줄까지 지웠으면 그 한 줄을 따로 되살린다 (쉼표 없이)."""
+    draft = data_shapes.Draft(body="서윤에게\n지어낸 문장. 남는 문장.", cited=[])
+    verdict = data_shapes.Verdict.model_validate({"problems": [{"kind": "근거 없음", "quote": "서윤에게\n지어낸 문장. ", "why": "카드에 없다", "fix": ""}], "cited": []})
+    reply = step6_check_facts.apply(draft, verdict, given=[], address="서윤에게")
+    assert reply.body.startswith("서윤에게\n") and not reply.body.startswith("서윤에게,")

@@ -42,7 +42,7 @@ def test_write_letter_gets_a_reply(runs_dir, threads_dir):
     run_dir = run_folder.list_runs()[0]
     request = run_folder.read(run_dir, "request.json")
     assert (request.source, request.settings.fake, request.thread) == ("studio", True, f"{request.family_id}_가짜")
-    assert any(re.search(r"\d{4}년, \S+의 \S+가", block.value) for block in app.markdown)
+    assert any(re.search(r"\d{4}년( \d{1,2}월)? \S+가", block.value) for block in app.markdown)
     assert any(block.value.startswith("점검") for block in app.markdown)
     assert (threads_dir / request.thread / "thread.json").is_file()
     assert any("1번째 편지로 쌓았다" in caption.value for caption in app.caption)
