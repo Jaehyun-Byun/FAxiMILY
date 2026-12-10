@@ -108,7 +108,7 @@ class Paper:
     bottom: int
     paper: tuple[int, int, int]  # 종이 색
     rule: tuple[int, int, int]  # 줄 색
-    rule_kind: str  # "line" 실선 | "dot" 점선
+    rule_kind: str  # "line" 실선 | "dot" 점선 | "none" 줄 없음 (흰 종이, 2026-12-10)
     ink: tuple[int, int, int]  # 펜 색
     ink_alpha: int  # 잉크 진하기 (0~255)
     margin_line: tuple[int, int, int] | None = None  # 노트의 왼쪽 세로줄
@@ -121,6 +121,9 @@ class Paper:
     hand: str = ""  # 답장하는 사람의 글씨체 파일 (fonts/). 있으면 시대 글꼴보다 앞에 둔다 (with_hand)
     sheet: str = ""  # Gemini가 그린 빈 편지지 그림 파일 (letter_papers/). 있으면 그 위에 쓴다 (on_sheet)
     who: str = "woman"  # 어울리는 사람 (2026-12-10): "woman" 엄마, "man" 아빠
+    mottle: float = 1.0  # 얼룩덜룩한 정도 (2026-12-10): 펜 누르는 힘에 따른 잉크 농담. 낮을수록 글씨가 고르다
+    hand_scale: float = 1.0  # 그 사람 글씨의 크기 비율 (HAND_SIZE, with_hand)
+    clean: bool = False  # 완전 백지 (2026-12-10): 종이 결, 얼룩, 바랜 가장자리, 접힌 자국 없이 새하얀 종이 (on_blank)
 
     @property
     def era(self) -> str:
@@ -129,7 +132,9 @@ class Paper:
 
     @property
     def name(self) -> str:
-        """이어 쓰기를 가리는 편지지 이름: 그린 빈 편지지면 그 파일 이름("1990s_1"), 아니면 key."""
+        """이어 쓰기를 가리는 편지지 이름: 그린 빈 편지지면 그 파일 이름("1990s_1"), 흰 종이면 "plain", 아니면 key."""
+        if self.rule_kind == "none":
+            return "blank" if self.clean else "plain"
         return Path(self.sheet).stem if self.sheet else self.key
 
 
@@ -175,7 +180,8 @@ PAPERS = {
         size=40, line=56, left=178, right=90, top=214, bottom=110,
         paper=(242, 242, 238), rule=(140, 168, 198), rule_kind="line",
         ink=(22, 22, 30), ink_alpha=242, margin_line=(150, 150, 158), deco="notebook", date_at="header",
-        date_style="dots", aging=0.3, blobs=0.02, slant=1.4, who="man",
+        # 흑백으로 뽑으면 얼룩덜룩해 보여 바램, 볼펜 똥, 잉크 농담을 줄였다 (2026-12-10)
+        date_style="dots", aging=0.12, blobs=0.008, slant=1.4, mottle=0.45, who="man",
     ),
     "2000s_man": Paper(
         key="2000s_man",
@@ -200,6 +206,9 @@ HANDS = (
     "나눔손글씨 무궁화.ttf",
     "나눔손글씨 미래나무.ttf",
 )
+# 사람마다 글씨 크기 비율 (2026-12-10). 같은 시대 편지지에서도 글꼴마다 커 보이는 정도가 달라, 사람마다 맞춘다.
+# p01 미정은 글자가 커 보여 조금 줄였다 (맛있는체일 때 맞춘 값. 2026-12-10에 대광유리로 바꿨다)
+HAND_SIZE = {"p01": 0.77}
 
 
 def hand_of(person: str) -> str:
@@ -217,7 +226,9 @@ def hand_of(person: str) -> str:
 def with_hand(paper: Paper, person: str) -> Paper:
     """그 사람의 글씨체로 쓰는 편지지. 글꼴 파일이 fonts/에 없으면 paper 그대로 (시대 글꼴로 쓴다)."""
     path = HAND_DIR / hand_of(person)
-    return replace(paper, hand=str(path)) if path.is_file() else paper
+    if not path.is_file():
+        return paper
+    return replace(paper, hand=str(path), hand_scale=HAND_SIZE.get(person, 1.0))
 
 
 def sheets(paper_key: str, who: str = "") -> list[dict]:
@@ -285,6 +296,30 @@ def on_sheet(paper: Paper, seed: int, last: str = "", keep: bool = False) -> Pap
         margin_line=None,
         date_at="end",
     )
+
+
+def on_plain(paper: Paper) -> Paper:
+    """편지지 대신 줄 없는 흰 종이(A4 복사지)에 쓴다 (2026-12-10, config.PAPER = "plain").
+
+    줄, 테두리, 그림, Date 칸이 없고, 종이는 거의 바래지 않은 흰색, 펜은 검정 젤펜이다.
+    줄 간격과 여백은 손으로 쓸 때처럼 넉넉히 두고, 날짜는 끝 서명 줄에만 쓴다.
+    글씨체와 글자 크기는 그대로 둔다 (한 사람은 늘 같은 글씨체. key도 그대로라 hand_for가 그 시대 글꼴을 찾는다).
+    """
+    return replace(
+        paper,
+        label="줄 없는 흰 종이 (A4 복사지, 검정 젤펜)",
+        sheet="",
+        line=66, left=130, right=110, top=150, bottom=130,
+        paper=(249, 249, 246), rule=(0, 0, 0), rule_kind="none",
+        ink=(18, 18, 24), ink_alpha=244, margin_line=None, deco="", date_at="end",
+        aging=0.03, blobs=0.01,
+    )
+
+
+def on_blank(paper: Paper) -> Paper:
+    """완전 백지 (2026-12-10, config.PAPER = "blank"). 흰 종이(on_plain)에서 종이 결, 얼룩, 바랜 가장자리,
+    접힌 자국까지 모두 뺀 새하얀 종이. 보이는 것은 검정 젤펜 글씨(와 붙인 사진)뿐이다."""
+    return replace(on_plain(paper), label="완전 백지 (새하얀 종이, 검정 젤펜)", paper=(255, 255, 255), aging=0.0, clean=True)
 
 
 def paper_for(year: int, who: str = "woman") -> Paper:
@@ -529,7 +564,7 @@ def _spot(photo: Snapshot, paragraphs: list[str], paper: Paper, hand: Hand, seed
     per_page = _per_page(paper)
     card = _card(photo.picture, width * PHOTO_SHARE, random.Random(seed + 99))
     photo_lines = math.ceil((card.height + PHOTO_TOP + 2) / paper.line)  # 사진 밑 글은 사진 바로 다음 줄에
-    small = hand_for(paper.key, scale=CAPTION_SCALE, hand=paper.hand)
+    small = hand_for(paper.key, scale=CAPTION_SCALE * paper.hand_scale, hand=paper.hand)
     text = photo.caption.strip()
     caption = _wrap(text, card.width - CAPTION_X - 10, small, 0, random.Random(seed + 5), [0]) if text else []
     caption = caption[:3]
@@ -636,7 +671,7 @@ def _wrap(
 
 def render(letter: Letter, paper: Paper, seed: int) -> list[Image.Image]:
     """편지지 여러 장 (RGB). 사진이 있으면 글 사이에 테이프로 붙인다."""
-    hand = hand_for(paper.key, hand=paper.hand)
+    hand = hand_for(paper.key, scale=paper.hand_scale, hand=paper.hand)
     pages, spot = arrange(letter, paper, hand, seed)
     return [_page(rows, paper, hand, letter, seed, number, fax=False, spot=spot) for number, rows in enumerate(pages)]
 
@@ -646,7 +681,7 @@ def fax_pages(letter: Letter, paper: Paper, seed: int) -> list[Image.Image]:
 
     사진은 편지지와 같은 자리에 점으로 흑백을 나눠 찍는다 (사진 장이 따로 붙지 않는다).
     """
-    hand = hand_for(paper.key, hand=paper.hand)
+    hand = hand_for(paper.key, scale=paper.hand_scale, hand=paper.hand)
     pages, spot = arrange(letter, paper, hand, seed)
     out = []
     for number, rows in enumerate(pages):
@@ -667,6 +702,8 @@ def _page(
         base = Image.new("L", PAGE, 255)
     elif paper.sheet:
         base = _sheet_picture(paper.sheet).copy()
+    elif paper.clean:
+        base = Image.new("RGB", PAGE, paper.paper)
     else:
         base = _paper_base(paper, noise)
     if fax or not paper.sheet:
@@ -692,9 +729,11 @@ def _page(
         _caption(ink, here, paper, random.Random(seed + 55))
     if fax:
         return Image.composite(Image.new("L", PAGE, 0), base, ink)
-    ink = _pressure(ink, noise)
+    ink = _pressure(ink, noise, paper.mottle)
     page = Image.composite(Image.new("RGB", PAGE, paper.ink), base, ink)
-    return page if paper.sheet else _folds(page, noise)  # 그린 편지지에는 접힌 자국이 이미 있다
+    if paper.sheet or paper.clean:  # 그린 편지지에는 접힌 자국이 이미 있고, 완전 백지는 접지 않은 새 종이다
+        return page
+    return _folds(page, noise)
 
 
 @lru_cache(maxsize=8)
@@ -706,7 +745,7 @@ def _sheet_picture(path: str) -> Image.Image:
 
 def draw(letter: Letter, paper: Paper, seed: int) -> tuple[list[Image.Image], list[str], Spot | None]:
     """render와 같은 편지지 여러 장, 그리고 장마다 쓴 글(줄바꿈 그대로)과 사진 자리. 손글씨 다듬기(paper_restyle)가 쓴다."""
-    hand = hand_for(paper.key, hand=paper.hand)
+    hand = hand_for(paper.key, scale=paper.hand_scale, hand=paper.hand)
     pages, spot = arrange(letter, paper, hand, seed)
     images = [_page(rows, paper, hand, letter, seed, number, fax=False, spot=spot) for number, rows in enumerate(pages)]
     texts = []
@@ -731,7 +770,7 @@ def fax_of(page: Image.Image, spot: Spot | None, paper: Paper) -> Image.Image:
 
 def _caption(ink: Image.Image, spot: Spot, paper: Paper, rng: random.Random) -> None:
     """사진 밑 글: 본문보다 작은 글씨로 사진 바로 밑에 쓰고, 그 왼쪽에 사진을 가리키는 손으로 그린 화살표를 긋는다."""
-    small = hand_for(paper.key, scale=CAPTION_SCALE, hand=paper.hand)
+    small = hand_for(paper.key, scale=CAPTION_SCALE * paper.hand_scale, hand=paper.hand)
     step = paper.line * CAPTION_SCALE
     photo_bottom = _photo_top(spot, paper) + spot.card.height
     start = paper.top + (spot.line + spot.photo_lines) * paper.line
@@ -806,12 +845,12 @@ def _glyph(ink: Image.Image, ch: str, font: ImageFont.FreeTypeFont, x: float, y:
     ink.paste(ImageChops.lighter(ink.crop(box), piece), box)
 
 
-def _pressure(ink: Image.Image, noise: np.random.Generator) -> Image.Image:
-    """펜 누르는 힘: 넓게 옅어지고 진해지는 곳과 잉크 결."""
+def _pressure(ink: Image.Image, noise: np.random.Generator, mottle: float = 1.0) -> Image.Image:
+    """펜 누르는 힘: 넓게 옅어지고 진해지는 곳과 잉크 결. mottle이 낮을수록 고르다 (Paper.mottle)."""
     width, height = PAGE
-    wide = noise.uniform(0.8, 1.0, (height // 40 + 2, width // 40 + 2)).astype(np.float32)
+    wide = noise.uniform(1 - 0.2 * mottle, 1.0, (height // 40 + 2, width // 40 + 2)).astype(np.float32)
     wide = np.asarray(Image.fromarray(wide).resize(PAGE, Image.Resampling.BILINEAR))
-    fine = noise.uniform(0.86, 1.0, (height, width)).astype(np.float32)
+    fine = noise.uniform(1 - 0.14 * mottle, 1.0, (height, width)).astype(np.float32)
     texture = Image.fromarray(np.clip(wide * fine * 255, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.5))
     return ImageChops.multiply(ink, texture)
 
@@ -836,6 +875,8 @@ def _print_paper(base: Image.Image, paper: Paper, number: int, *, fax: bool, rng
     width, height = PAGE
     draw = ImageDraw.Draw(base)
     per_page = _per_page(paper)
+    if paper.rule_kind == "none":  # 줄 없는 흰 종이: 인쇄된 것이 없다
+        return
     if fax:
         for k in range(per_page):
             y = paper.top + (k + 1) * paper.line

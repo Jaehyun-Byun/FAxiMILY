@@ -66,9 +66,14 @@ def run(run_dir: Path) -> Path:
     # 엄마는 꽃 그림 편지지, 아빠는 무늬 없는 편지지. 한 사람은 늘 같은 글씨체 (2026-12-10)
     paper = letter_paper.with_hand(letter_paper.paper_for(persona.year, who), family.family_id)
     last, keep = last_paper(run_dir, persona.as_of)
-    if config.PAPER == "sheet":
+    if config.PAPER == "blank":
+        paper = letter_paper.on_blank(paper)  # 종이 결도 접힌 자국도 없는 완전 백지 (2026-12-10)
+    elif config.PAPER == "plain":
+        paper = letter_paper.on_plain(paper)  # 편지지 없이 흰 종이에 (2026-12-10)
+    elif config.PAPER == "sheet":
         paper = letter_paper.on_sheet(paper, seed, last=last, keep=keep)  # Gemini가 그린 그 시대 빈 편지지 (2026-12-10)
-    used = {"paper": paper.name, "label": paper.label, "who": who, "last": last, "kept": bool(last) and paper.name == last}
+    # keep: 텀이 짧아 이어 쓰기로 했는가. kept: 실제로 같은 편지지인가 (바꾸기로 했어도 고를 편지지가 한 장뿐이면 같다)
+    used = {"paper": paper.name, "label": paper.label, "who": who, "last": last, "keep": keep, "kept": bool(last) and paper.name == last}
     (run_dir / PAPER_FILE).write_text(json.dumps(used, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     picture = enclosed_photo(run_dir, photo)
     snapshot = None
@@ -88,7 +93,10 @@ def run(run_dir: Path) -> Path:
     if paper_restyle.wanted(settings):
         pages, report = paper_restyle.restyle_pages(pages, texts, year=persona.year, age=persona.parent_age, who=who)
         (run_dir / "restyle.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    letter_paper.stack(pages).save(path, format="JPEG", quality=90)
+    picture_out = letter_paper.stack(pages)
+    if config.REPLY_COLOR != "color":  # 팩스가 흑백으로만 뽑으므로 답장 그림도 흑백으로 (2026-12-10)
+        picture_out = picture_out.convert("L")
+    picture_out.save(path, format="JPEG", quality=90)
     if paper.sheet:  # 팩스도 다 그린(다듬은) 편지지에서 글씨만 남긴다
         fax = [letter_paper.fax_of(page, spot if spot is not None and spot.page == number else None, paper) for number, page in enumerate(pages)]
     else:

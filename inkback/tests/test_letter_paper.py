@@ -131,7 +131,7 @@ def test_photo_on_paper_and_fax_without_extra_page():
 
 def test_each_person_keeps_one_hand():
     """(2026-12-10) 답장하는 사람마다 fonts/의 나눔손글씨 하나를 정해 늘 그 글씨체로 쓴다. hands.json에 적은 사람은 그 글꼴."""
-    assert letter_paper.hand_of("p01") == "나눔손글씨 맛있는체.ttf"
+    assert letter_paper.hand_of("p01") == "나눔손글씨 대광유리.ttf"
     assert letter_paper.hand_of("p02") == "나눔손글씨 강인한 위로.ttf"
     assert letter_paper.hand_of("r07") == letter_paper.hand_of("r07") in letter_paper.HANDS  # 적지 않은 사람도 늘 같은 하나
     assert all((letter_paper.HAND_DIR / name).is_file() for name in letter_paper.HANDS)

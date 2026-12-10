@@ -108,7 +108,10 @@ def _one(
         return page, {"page": number, "used": "original", "match": 0.0, "why": f"Gemini가 그림을 주지 않았다: {error}"}
     with Image.open(io.BytesIO(data)) as picture:
         styled = picture.convert("RGB").resize(letter_paper.PAGE, Image.Resampling.LANCZOS)
-    read = read_back(styled)
+    try:
+        read = read_back(styled)
+    except Exception as error:  # noqa: BLE001  다시 읽기가 잘리거나 실패하면 다듬은 장을 믿을 수 없으니 원래 장을 쓴다 (2026-12-10)
+        return page, {"page": number, "used": "original", "match": 0.0, "why": f"다듬은 장을 다시 읽지 못했다: {type(error).__name__}"}
     score = match(text, read)
     if score < config.RESTYLE_MIN_MATCH:
         why = f"다듬으며 글자가 바뀌었다 (같은 정도 {score:.3f} < {config.RESTYLE_MIN_MATCH})"
@@ -125,7 +128,7 @@ def read_back(page: Image.Image) -> str:
         user=[block, {"type": "text", "text": "이 편지지의 손글씨를 옮겨 적어 줘."}],
         output_format=Reading,
         example={"text": ""},
-        max_tokens=4000,
+        max_tokens=16000,  # 4000이면 생각과 긴 편지지 글이 겹쳐 답이 잘렸다 (2026-12-10)
     )
     return reading.text
 

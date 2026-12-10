@@ -55,7 +55,7 @@ def test_run_writes_letter_picture_and_fax(new_run):
     text = (run_dir / "reply.md").read_text(encoding="utf-8")
     assert "2030년 영희가" in text and "어머님" not in text
     with Image.open(out) as picture:
-        assert (picture.format, picture.mode) == ("JPEG", "RGB")
+        assert (picture.format, picture.mode) == ("JPEG", "L")  # 흑백 (2026-12-10, config.REPLY_COLOR)
         assert picture.size == letter_paper.PAGE  # 짧은 답장은 편지지 한 장
         assert picture.convert("L").getextrema()[0] < 120  # 빈 종이가 아니라 글씨가 찍혔다
     pages = fax_pages(run_dir)
@@ -72,8 +72,8 @@ def test_photo_is_taped_on_the_letter(new_run):
 
     with Image.open(run_dir / reply_jpg.FILENAME) as picture:
         assert picture.size == letter_paper.PAGE
-        pixels = np.asarray(picture.convert("RGB")).astype(int)
-    brown = (np.abs(pixels - np.array([150, 120, 90])) < 25).all(axis=2).sum()
+        pixels = np.asarray(picture).astype(int)
+    brown = (np.abs(pixels - 125) < 20).sum()  # 갈색 사진 (150, 120, 90)은 흑백으로 밝기 125쯤
     assert brown > 50_000  # 편지지 위에 사진이 붙었다 (사진은 글 칸 폭의 0.44배)
     assert [page.size for page in fax_pages(run_dir)] == [letter_paper.FAX_PAGE]
 

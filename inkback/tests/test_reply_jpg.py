@@ -43,7 +43,7 @@ def test_step8_saves_reply_jpg_alongside_reply_md(new_run):
 
     with Image.open(jpg_path) as img:
         assert img.format == "JPEG"
-        assert img.mode == "RGB"
+        assert img.mode == "L"  # 팩스가 흑백으로만 뽑으므로 답장 그림도 흑백 (2026-12-10)
         assert img.width == reply_jpg.PAGE_WIDTH == letter_paper.PAGE[0]
         assert img.height >= reply_jpg.MIN_PAGE_HEIGHT
         # 배경색만 있는 빈 이미지가 아니라 실제 글자 잉크가 찍혔는지 확인한다

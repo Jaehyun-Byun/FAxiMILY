@@ -22,6 +22,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+import config
+
 FILENAME = "reply.jpg"
 
 # A4 비율 (약 150 DPI): 짧은 편지도 한 장 모양을 유지하고, 긴 편지는 세로로 자연스럽게 늘어난다
@@ -73,7 +75,7 @@ def save(run_dir: Path, text: str | None = None, *, filename: str = FILENAME) ->
         raise ValueError("JPG로 저장할 답장 내용이 비어 있다")
     image = render(text)
     out_path = Path(run_dir) / filename
-    image.convert("RGB").save(out_path, format="JPEG", quality=95, subsampling=0)
+    image.convert("L" if config.REPLY_COLOR != "color" else "RGB").save(out_path, format="JPEG", quality=95, subsampling=0)  # 기본 흑백 (2026-12-10)
     return out_path
 
 

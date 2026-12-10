@@ -68,8 +68,10 @@ IMAGE_MODEL = os.getenv("INKBACK_IMAGE_MODEL", "gemini-nano-banana-2.1")
 # 가족 폴더의 그 시절 부모 사진(looks_25.jpg 같은 파일)을 이미지 모델에 함께 보내 닮게 그릴까. on일 때만 보낸다.
 # 진짜 가족의 사진이 Google로 나가므로 가족에게 쓰임새를 알리고 동의를 받은 뒤에만 켠다 (기본은 off)
 PHOTO_REFERENCE = os.getenv("INKBACK_PHOTO_REFERENCE", "off").strip().lower() == "on"
-# 편지지 (8단계, 2026-12-10). sheet: Gemini가 그린 시대별 빈 편지지(letter_papers/) 위에 쓴다 / drawn: 코드가 그린 편지지
+# 편지지 (8단계, 2026-12-10). sheet: Gemini가 그린 시대별 빈 편지지(letter_papers/) (기본) / plain: 줄 없는 흰 종이(A4 복사지)에 검정 젤펜 / blank: 종이 결과 접힌 자국도 없는 완전 백지 / drawn: 코드가 그린 편지지
 PAPER = os.getenv("INKBACK_PAPER", "sheet").strip().lower()
+# 답장 그림(reply.jpg)의 색 (2026-12-10). 팩스는 흑백으로만 뽑히므로 기본은 흑백(gray). color면 편지지 색 그대로 둔다
+REPLY_COLOR = os.getenv("INKBACK_REPLY_COLOR", "gray").strip().lower()
 # 같은 편지지를 이어 쓰는 날수 (2026-12-10). 지난 답장과 이번 답장 사이(부모 쪽 날짜)가 이 안이면 같은 편지지, 넘으면 다른 편지지
 PAPER_KEEP_DAYS = int(os.getenv("INKBACK_PAPER_KEEP_DAYS", "45"))
 # 손글씨 다듬기 (가): 글꼴 손글씨를 Gemini로 볼펜 손글씨처럼 다듬는다 (장마다 약 0.04달러). Gemini 키가 없거나 가짜 모드면 하지 않는다

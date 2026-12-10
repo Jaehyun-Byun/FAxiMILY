@@ -115,3 +115,46 @@ def test_writer_gender_can_be_set(runs_dir, monkeypatch):
     monkeypatch.setattr(config, "WRITER_GENDER", "남자")
     text = v5_text("p02", 25, "상훈이에게\n안녕, 나는 서윤이야.")
     assert "편지를 쓴 서윤: 같은 나이의 남자. 답장하는 너: 남자." in text and "남자 친구끼리처럼" in text
+
+
+def test_plain_paper_has_nothing_printed():
+    """흰 종이(config.PAPER = "plain", 2026-12-10): 줄과 그림 없이 쓰고, 날짜는 끝 서명 줄에만. 글씨체는 그대로."""
+    for who in ("woman", "man"):
+        paper = letter_paper.on_plain(letter_paper.with_hand(letter_paper.paper_for(1996, who), "p02"))
+        assert paper.rule_kind == "none" and paper.deco == "" and paper.margin_line is None and paper.sheet == ""
+        assert paper.date_at == "end" and paper.name == "plain" and paper.hand.endswith(letter_paper.hand_of("p02"))
+        letter = letter_paper.Letter(body="서윤에게\n" + "가나다라마바사 아자차카타파하. " * 40, sign="1996년 10월 상훈이가")
+        pages, texts, _ = letter_paper.draw(letter, paper, seed=1)
+        assert pages and texts[-1].endswith("1996년 10월 상훈이가")
+
+
+def test_blank_paper_is_pure_white():
+    """완전 백지(config.PAPER = "blank"): 글씨가 없는 곳은 모두 새하얗다 (종이 결, 얼룩, 접힌 자국 없음)."""
+    paper = letter_paper.on_blank(letter_paper.with_hand(letter_paper.paper_for(1999), "p01"))
+    assert paper.clean and paper.name == "blank" and paper.rule_kind == "none"
+    pages, _, _ = letter_paper.draw(letter_paper.Letter(body="서윤에게\n안녕.", sign="1999년 12월 미정이가"), paper, seed=1)
+    corner = pages[0].crop((0, 0, 100, 100)).getextrema()
+    assert all(low == high == 255 for low, high in corner)
+
+
+def test_reply_picture_is_gray_unless_color_is_asked(tmp_path, monkeypatch):
+    """팩스가 흑백으로만 뽑으므로 reply.jpg는 흑백이 기본이다. INKBACK_REPLY_COLOR=color면 색 그대로 (2026-12-10)."""
+    import reply_jpg
+    from PIL import Image
+
+    monkeypatch.setattr(config, "REPLY_COLOR", "gray")
+    with Image.open(reply_jpg.save(tmp_path, "서윤에게\n안녕.")) as picture:
+        assert picture.mode == "L"
+    monkeypatch.setattr(config, "REPLY_COLOR", "color")
+    with Image.open(reply_jpg.save(tmp_path, "서윤에게\n안녕.")) as picture:
+        assert picture.mode == "RGB"
+
+
+def test_mothers_hand_is_a_little_smaller():
+    """미정(p01)의 글씨는 조금 작게 (HAND_SIZE, 2026-12-10). 상훈(p02)은 그대로."""
+    mother = letter_paper.with_hand(letter_paper.paper_for(1999), "p01")
+    father = letter_paper.with_hand(letter_paper.paper_for(1996, "man"), "p02")
+    assert mother.hand_scale < 1.0 and father.hand_scale == 1.0
+    big = letter_paper.hand_for(mother.key, hand=mother.hand)
+    small = letter_paper.hand_for(mother.key, scale=mother.hand_scale, hand=mother.hand)
+    assert small.advance("가") < big.advance("가")
