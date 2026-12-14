@@ -6,6 +6,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -82,22 +84,70 @@ def generate_inkback_fax_reply(request: InkbackFaxInput, document_path: Path) ->
     )
 
 
-def run_inkback(payload: dict[str, object]) -> dict[str, str]:
-    process = subprocess.run(
+def run_inkback(
+    payload: dict[str, object],
+    *,
+    cancel_event: threading.Event | None = None,
+) -> dict[str, str]:
+    process = subprocess.Popen(
         [sys.executable, "api_generate.py"],
         cwd=INKBACK_DIRECTORY,
-        input=json.dumps(payload, ensure_ascii=False),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
-        capture_output=True,
         env={**os.environ, "PYTHONIOENCODING": "utf-8"},
-        timeout=300,
-        check=False,
     )
+    assert process.stdin is not None and process.stdout is not None and process.stderr is not None
+    try:
+        process.stdin.write(json.dumps(payload, ensure_ascii=False))
+        process.stdin.close()
+    except OSError:
+        pass
+
+    stdout_chunks: list[str] = []
+    stderr_chunks: list[str] = []
+
+    def _drain(stream, bucket: list[str]) -> None:
+        try:
+            bucket.append(stream.read())
+        except OSError:
+            pass
+
+    t_out = threading.Thread(target=_drain, args=(process.stdout, stdout_chunks), daemon=True)
+    t_err = threading.Thread(target=_drain, args=(process.stderr, stderr_chunks), daemon=True)
+    t_out.start()
+    t_err.start()
+
+    deadline = time.monotonic() + 300.0
+    while process.poll() is None:
+        if cancel_event is not None and cancel_event.is_set():
+            try:
+                process.terminate()
+                process.wait(timeout=2.0)
+            except Exception:
+                try:
+                    process.kill()
+                except Exception:
+                    pass
+            raise RuntimeError("사용자 리셋 요청으로 처리가 중단되었습니다.")
+        if time.monotonic() > deadline:
+            try:
+                process.kill()
+            except Exception:
+                pass
+            raise RuntimeError("Inkback 실행 시간이 초과되었습니다 (300초).")
+        time.sleep(0.2)
+
+    t_out.join(timeout=2.0)
+    t_err.join(timeout=2.0)
+    raw_stdout = "".join(stdout_chunks).strip()
+    raw_stderr = "".join(stderr_chunks).strip()
+
     if process.returncode != 0:
-        detail = process.stderr.strip().splitlines()[-1] if process.stderr.strip() else "Inkback 실행에 실패했습니다."
+        detail = raw_stderr.splitlines()[-1] if raw_stderr else "Inkback 실행에 실패했습니다."
         raise RuntimeError(detail)
-    raw_stdout = process.stdout.strip()
     try:
         result = json.loads(raw_stdout)
     except json.JSONDecodeError as error:

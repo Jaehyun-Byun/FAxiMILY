@@ -146,6 +146,16 @@ def resolve_reply_recipient(
     return validated
 
 
+def _call_run_inkback(payload: dict[str, object], cancel_event: threading.Event) -> dict[str, object]:
+    """실제 letter.run_inkback에는 cancel_event를 전달하고, 1인자 목(mock) 함수도 그대로 호환한다."""
+    import inspect
+
+    fn = letter.run_inkback
+    if "cancel_event" in inspect.signature(fn).parameters:
+        return fn(payload, cancel_event=cancel_event)
+    return fn(payload)
+
+
 class FaxAutoReplyWorker:
     """SOLAPI 수신함을 주기적으로 확인해 새로 도착한 팩스에 자동 회신하는 워커."""
 
@@ -160,6 +170,7 @@ class FaxAutoReplyWorker:
         self._session_started_at: datetime | None = None
         self._logs: deque[AutoReplyLogEntry] = deque(maxlen=300)
         self._live_jobs: dict[str, dict[str, object]] = {}
+        self._cancel_events: dict[str, threading.Event] = {}
 
     def _set_live_stage(
         self,
@@ -322,15 +333,34 @@ class FaxAutoReplyWorker:
         return cleaned
 
     def reset_display(self) -> dict[str, object]:
-        """시연 화면과 로그를 초기 대기 상태로 리셋한다 (SOLAPI 네트워크 호출 없이 즉시 동작)."""
+        """진행 중인 작업이 있으면 즉시 중단하고, 화면과 로그를 초기화해 새 팩스를 받을 준비를 한다."""
+        cancelled = 0
+        with self._state_lock:
+            for ev in self._cancel_events.values():
+                if not ev.is_set():
+                    ev.set()
+                    cancelled += 1
+            self._live_jobs.clear()
         cleaned = self.cleanup_stale_processing()
         now = datetime.now(timezone.utc)
         with self._state_lock:
             self._last_error = ""
             self._logs.clear()
             self._session_started_at = now
-        self._emit("INFO", "system", "화면 리셋 완료 · 들어온 팩스 없음")
-        return {"reset": True, "cleaned_stale": cleaned, "session_started_at": now.isoformat()}
+        if not self.running:
+            self.start()
+        msg = (
+            f"진행 중 작업 {cancelled}건 중단 및 리셋 완료 · 새 팩스 수신 대기 중"
+            if cancelled
+            else "화면 리셋 완료 · 새 팩스 수신 대기 중"
+        )
+        self._emit("INFO", "system", msg)
+        return {
+            "reset": True,
+            "cancelled": cancelled,
+            "cleaned_stale": cleaned,
+            "session_started_at": now.isoformat(),
+        }
 
     def prepare_new_session(self) -> AutoReplyPollSummary:
         """기존 수신함을 기준선으로 정리하고 새 팩스 입력 대기 세션을 깔끔하게 시작한다."""
@@ -489,6 +519,9 @@ class FaxAutoReplyWorker:
         progress_file = (
             solapi_fax.RECEIVED_FAX_DIRECTORY / f".progress_{uuid.uuid4().hex[:12]}.json"
         )
+        cancel_event = threading.Event()
+        with self._state_lock:
+            self._cancel_events[provider_file_id] = cancel_event
         try:
             self._set_live_stage(provider_file_id, "receive", "팩스 들어감 · 워커가 인식함")
             self._emit(
@@ -525,15 +558,18 @@ class FaxAutoReplyWorker:
                 f"Inkback 실행 중 (가족={auto_settings.family_id}/{auto_settings.child_age}세, 회신대상={recipient})",
                 file_id=provider_file_id,
             )
-            generated = letter.run_inkback(
+            generated = _call_run_inkback(
                 {
                     "fax_path": str(ocr_source_path),
                     "family_id": auto_settings.family_id,
                     "child_age": auto_settings.child_age,
                     "require_real_api": True,
                     "progress_file": str(progress_file),
-                }
+                },
+                cancel_event,
             )
+            if cancel_event.is_set():
+                raise RuntimeError("사용자 리셋 요청으로 발송이 중단되었습니다.")
             if generated.get("fake"):
                 raise RuntimeError("가짜 모드로 생성된 답장은 자동 팩스 발송을 중단합니다.")
 
@@ -600,6 +636,8 @@ class FaxAutoReplyWorker:
             self._emit("ERROR", "error", f"자동 회신 실패: {message}", file_id=provider_file_id)
             return "failed"
         finally:
+            with self._state_lock:
+                self._cancel_events.pop(provider_file_id, None)
             self._clear_live_stage(provider_file_id)
             try:
                 if progress_file.is_file():
@@ -654,6 +692,9 @@ class FaxAutoReplyWorker:
         progress_file = (
             solapi_fax.RECEIVED_FAX_DIRECTORY / f".progress_{uuid.uuid4().hex[:12]}.json"
         )
+        cancel_event = threading.Event()
+        with self._state_lock:
+            self._cancel_events[provider_file_id] = cancel_event
         try:
             self._set_live_stage(
                 provider_file_id,
@@ -676,7 +717,9 @@ class FaxAutoReplyWorker:
             }
             if req.thread:
                 payload["thread"] = req.thread
-            generated = letter.run_inkback(payload)
+            generated = _call_run_inkback(payload, cancel_event)
+            if cancel_event.is_set():
+                raise RuntimeError("사용자 리셋 요청으로 처리가 중단되었습니다.")
             if generated.get("fake"):
                 raise RuntimeError("가짜 모드로 생성되어 중단했습니다.")
 
@@ -731,6 +774,8 @@ class FaxAutoReplyWorker:
             )
             self._emit("ERROR", "error", f"가상 팩스 처리 실패: {message}", file_id=provider_file_id)
         finally:
+            with self._state_lock:
+                self._cancel_events.pop(provider_file_id, None)
             self._clear_live_stage(provider_file_id)
             try:
                 if progress_file.is_file():

@@ -39,7 +39,7 @@ PHASE = 4  # 사진 편지 읽기 (개발 4단계를 앞당겨 2026-12-04에 만
 
 MAX_EDGE = 2576  # Claude가 사진을 보는 최대 크기: 긴 변 2576픽셀
 MAX_PIXELS = 3_750_000  # 그리고 375만 화소. 더 크면 어차피 서버가 줄이므로 미리 줄여 보낸다
-READ_EFFORT = "high"  # 흘려 쓴 손글씨 문맥 교정 정확도를 높이기 위해 high 사용
+READ_EFFORT = "medium"  # 문맥 교정 프롬프트 + 이름 힌트를 쓰되 속도를 위해 medium 유지
 
 # 결과 예시 (studio의 "예시로 채우기", 가짜 모드에서 사진을 읽은 셈 치는 답). Sample_input_letters/s05_사진.jpg를 읽은 모양이다
 EXAMPLE = {
