@@ -149,7 +149,10 @@ def image_prompt(
         "No date stamp and no photo border: they are added afterwards.",
     ]
     if with_reference:
-        lines.append(f"The attached photo shows this same person. Keep their face and identity, at age {persona.parent_age}.")
+        lines.append(
+            f"Use the attached photo loosely as a facial resemblance and overall style reference for this person at age {persona.parent_age}. "
+            "Do NOT copy the reference photo's clothing, pose, lighting, or background—compose a completely new, natural candid scene matching the description above."
+        )
     return "\n".join(lines)
 
 
