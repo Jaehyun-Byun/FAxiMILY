@@ -39,7 +39,7 @@ PHASE = 4  # 사진 편지 읽기 (개발 4단계를 앞당겨 2026-12-04에 만
 
 MAX_EDGE = 2576  # Claude가 사진을 보는 최대 크기: 긴 변 2576픽셀
 MAX_PIXELS = 3_750_000  # 그리고 375만 화소. 더 크면 어차피 서버가 줄이므로 미리 줄여 보낸다
-READ_EFFORT = "medium"  # 사진 읽기의 생각 깊이 (모델 기본값). 흘려 쓴 글씨를 자주 틀리면 high로 올린다
+READ_EFFORT = "high"  # 흘려 쓴 손글씨 문맥 교정 정확도를 높이기 위해 high 사용
 
 # 결과 예시 (studio의 "예시로 채우기", 가짜 모드에서 사진을 읽은 셈 치는 답). Sample_input_letters/s05_사진.jpg를 읽은 모양이다
 EXAMPLE = {
@@ -59,6 +59,34 @@ EXAMPLE = {
 READ_RULES_FILE = "letter_reading_prompting.txt"
 
 ASK = "자녀가 부모에게 쓴 손글씨 편지다. 사진이 여러 장이면 순서대로 이어서, 규칙대로 옮겨 적는다."
+
+
+def _ask_with_family_hints() -> str:
+    """등록된 가족(부모·자녀) 이름 후보를 OCR 프롬프트에 참고로 붙여 호칭·서명 오인식을 줄인다."""
+    parents: list[str] = []
+    children: list[str] = []
+    for fid in materials_loader.list_families():
+        try:
+            fam = materials_loader.load_family(fid)
+        except (OSError, ValueError):
+            continue
+        given = materials_loader.given_name(fam.parent_name)
+        label = f"{fam.parent_name}({given})" if given != fam.parent_name else fam.parent_name
+        if label not in parents:
+            parents.append(label)
+        if fam.child_name and fam.child_name not in children:
+            children.append(fam.child_name)
+    if not parents and not children:
+        return ASK
+    hints = []
+    if parents:
+        hints.append(f"받는 부모 이름 후보: {', '.join(parents)}")
+    if children:
+        hints.append(f"보내는 자녀 이름 후보: {', '.join(children)}")
+    return (
+        f"{ASK}\n"
+        f"[참고 이름 후보 — 손글씨가 흘려 써져 비슷하게 보일 때만 참고] {' / '.join(hints)}"
+    )
 
 
 class Reading(data_shapes.Shape):
@@ -87,10 +115,11 @@ def read_photo(path: Path) -> Reading:
     글씨가 있는 이미지/팩스에서 첫 시도가 빈 글자이면 180도 거꾸로 스캔된 경우를 대비해 한 번 더 읽는다.
     """
     system_rules = materials_loader.prompt_text(READ_RULES_FILE)
+    ask_text = _ask_with_family_hints()
     reading = claude_api.parse(
         model=config.GENERATE_MODEL,
         system=system_rules,
-        user=[*photo_blocks(path), {"type": "text", "text": ASK}],
+        user=[*photo_blocks(path), {"type": "text", "text": ask_text}],
         output_format=Reading,
         example={"text": EXAMPLE["text"], "unclear": EXAMPLE["unclear"]},
         effort=READ_EFFORT,
@@ -100,7 +129,7 @@ def read_photo(path: Path) -> Reading:
         reading = claude_api.parse(
             model=config.GENERATE_MODEL,
             system=system_rules,
-            user=[*photo_blocks(path, rotate=180), {"type": "text", "text": ASK}],
+            user=[*photo_blocks(path, rotate=180), {"type": "text", "text": ask_text}],
             output_format=Reading,
             example={"text": EXAMPLE["text"], "unclear": EXAMPLE["unclear"]},
             effort=READ_EFFORT,

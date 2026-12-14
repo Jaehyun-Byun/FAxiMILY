@@ -607,14 +607,71 @@
       color: var(--text-soft);
       background: var(--surface-deep);
       border-radius: 10px;
-      padding: 10px 12px;
-      line-height: 1.55;
-      max-height: 76px;
-      overflow: hidden;
-      display: -webkit-box;
-      -webkit-line-clamp: 3;
-      -webkit-box-orient: vertical;
+      padding: 12px 14px;
+      line-height: 1.65;
+      max-height: 220px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
     }
+
+    .live-pulse-bar {
+      margin-top: 14px;
+      padding: 10px 15px;
+      border-radius: 12px;
+      background: var(--coral-bg);
+      border: 1px solid var(--border-coral);
+      color: var(--coral-bright);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .live-pulse-bar .dot-anim {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--coral-bright);
+      animation: breathe 1.1s infinite;
+      flex: 0 0 auto;
+    }
+
+    .snapshot-grid {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 720px) {
+      .snapshot-grid { grid-template-columns: 1fr; }
+    }
+    .snap-box {
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 12px 15px;
+    }
+    .snap-box .sk { font-size: 11px; color: var(--coral); font-weight: 700; margin-bottom: 4px; }
+    .snap-box .sv { font-size: 13px; color: var(--text-soft); line-height: 1.5; }
+
+    .fixes-list {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .fix-card {
+      background: var(--surface-deep);
+      border: 1px solid var(--border-soft);
+      border-left: 3px solid var(--coral);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+    }
+    .fix-card .fb { color: #e89f9a; text-decoration: line-through; }
+    .fix-card .fa { color: var(--mint-bright); margin-top: 3px; font-weight: 600; }
+    .fix-card .fw { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
 
     .salutation-bar {
       margin-top: 20px;
@@ -1780,11 +1837,12 @@
       sbox.appendChild(c2);
       body.appendChild(sbox);
 
-      // Salutation Routing
+      // Salutation Routing (only reveal routed parent AFTER OCR transcription completes!)
+      const ocrDone = Boolean(ib.ocr_text);
       const sal = el("div", "salutation-bar");
       const sLeft = el("div", "sal-col");
       sLeft.appendChild(el("span", "", "Salutation (편지 첫머리 호칭)"));
-      sLeft.appendChild(el("strong", "", letter.salutation_line ? `"${letter.salutation_line}"` : "감지 전"));
+      sLeft.appendChild(el("strong", "", ocrDone && letter.salutation_line ? `"${letter.salutation_line}"` : runningThis ? "손글씨에서 호칭 읽는 중..." : "감지 전"));
       sal.appendChild(sLeft);
 
       sal.appendChild(el("span", "arrow-coral", "━━━━▶"));
@@ -1795,11 +1853,22 @@
         el(
           "strong",
           "",
-          fam.parent_name ? `${fam.parent_name} (${fam.relation || "부모"})` : "라우팅 대기"
+          ocrDone && fam.parent_name
+            ? `${fam.parent_name} (${fam.relation || "부모"})`
+            : runningThis
+            ? "전사 후 자동 선택"
+            : "대기"
         )
       );
       sal.appendChild(sRight);
       body.appendChild(sal);
+
+      if (runningThis) {
+        const bar = el("div", "live-pulse-bar");
+        bar.appendChild(el("span", "dot-anim"));
+        bar.appendChild(el("span", "", "Claude VLM이 손글씨 편지를 읽고 호칭과 날짜를 분석하는 중입니다..."));
+        body.appendChild(bar);
+      }
     }
 
     function renderStage2(item) {
@@ -1866,10 +1935,49 @@
 
       const tags = el("div", "tag-row");
       if (persona.mode) tags.appendChild(el("span", "tag-pill coral", `${persona.mode} 모드`));
+      if (req.written_on) tags.appendChild(el("span", "tag-pill", `편지 날짜 ${req.written_on}`));
       if (req.reply_prompt) tags.appendChild(el("span", "tag-pill", req.reply_prompt.replace(".txt", "")));
       if (req.thread) tags.appendChild(el("span", "tag-pill mint", `Thread · ${req.thread}`));
       mc.appendChild(tags);
       body.appendChild(mc);
+
+      // Rich Snapshot Context Cards (home, writing scene, on_mind, listening)
+      const sGrid = el("div", "snapshot-grid");
+      if (persona.home || persona.doing) {
+        const b = el("div", "snap-box");
+        b.appendChild(el("div", "sk", "그날의 자리 · 일상"));
+        b.appendChild(el("div", "sv", [persona.home, persona.doing].filter(Boolean).join(" — ")));
+        sGrid.appendChild(b);
+      }
+      if (persona.writing_scene || (persona.listening && persona.listening.length)) {
+        const b = el("div", "snap-box");
+        b.appendChild(el("div", "sk", "답장 쓰는 순간 · 듣던 노래"));
+        const parts = [];
+        if (persona.writing_scene) parts.push(persona.writing_scene);
+        if (persona.listening && persona.listening.length) parts.push(`♪ ${persona.listening.join(", ")}`);
+        b.appendChild(el("div", "sv", parts.join("\n")));
+        sGrid.appendChild(b);
+      }
+      if (persona.on_mind && persona.on_mind.length) {
+        const b = el("div", "snap-box");
+        b.appendChild(el("div", "sk", "그때 마음에 걸린 것"));
+        b.appendChild(el("div", "sv", persona.on_mind.slice(0, 2).join(" / ")));
+        sGrid.appendChild(b);
+      }
+      if (persona.holding_on && persona.holding_on.length) {
+        const b = el("div", "snap-box");
+        b.appendChild(el("div", "sk", "그때 버티게 한 것"));
+        b.appendChild(el("div", "sv", persona.holding_on.slice(0, 2).join(" / ")));
+        sGrid.appendChild(b);
+      }
+      if (sGrid.childNodes.length > 0) body.appendChild(sGrid);
+
+      if (isLiveProcessing(item) && getActiveStageFromItem(item) === 2) {
+        const bar = el("div", "live-pulse-bar");
+        bar.appendChild(el("span", "dot-anim"));
+        bar.appendChild(el("span", "", "답장 시점(as_of)과 시대 자료·말투 지시서(v5)를 조립하고 있습니다..."));
+        body.appendChild(bar);
+      }
     }
 
     function renderStage3(item) {
@@ -1890,16 +1998,17 @@
 
       const cards = el("div", "mem-cards");
       const citedSet = new Set(ver?.cited || []);
-      if (mems && mems.top_k.length > 0) {
-        for (const c of mems.top_k.slice(0, 2)) {
+      if (mems && (mems.top_k.length > 0 || mems.talk.length > 0)) {
+        for (const c of mems.top_k.slice(0, 5)) {
           const mc = el("div", "mem-card parent");
           mc.appendChild(el("span", "mem-code", c.id.toUpperCase()));
-          mc.appendChild(el("span", "mem-desc", c.event));
-          mc.appendChild(el("span", "mem-badge", citedSet.has(c.id) ? "CITED" : `${fam.relation || "부모"} 기억`));
+          const dateHint = c.occurred_on ? ` (${c.occurred_on})` : "";
+          mc.appendChild(el("span", "mem-desc", `${c.event}${dateHint}`));
+          const sc = c.score !== null && c.score !== undefined ? ` ${Number(c.score).toFixed(2)}` : "";
+          mc.appendChild(el("span", "mem-badge", citedSet.has(c.id) ? `CITED${sc}` : `${fam.relation || "부모"}${sc}`));
           cards.appendChild(mc);
         }
-        if (mems.talk.length > 0) {
-          const t = mems.talk[0];
+        for (const t of mems.talk.slice(0, 3)) {
           const mc = el("div", "mem-card shared");
           mc.appendChild(el("span", "mem-code", t.id.toUpperCase()));
           mc.appendChild(el("span", "mem-desc", t.text));
@@ -1913,7 +2022,7 @@
           el(
             "span",
             "mem-desc",
-            isLiveProcessing(item) && getActiveStageFromItem(item) === 3 ? "기억 카드 검색 중..." : "검색된 기억 카드 없음"
+            isLiveProcessing(item) && getActiveStageFromItem(item) === 3 ? "1,024-D 벡터 공간에서 답장 시점 이전 기억을 검색 중입니다..." : "검색된 기억 카드 없음"
           )
         );
         cards.appendChild(mc);
@@ -1928,7 +2037,7 @@
 
       const v1 = el("span", "v-item");
       v1.appendChild(el("span", "v-icon", ver ? (ver.passed_sources ? "✓" : "!") : "·"));
-      v1.appendChild(el("span", "", "Sources"));
+      v1.appendChild(el("span", "", `Sources${ver ? ` (${ver.cited.length} cited)` : ""}`));
       vl.appendChild(v1);
 
       const v2 = el("span", "v-item");
@@ -1937,12 +2046,39 @@
       vl.appendChild(v2);
 
       const fixCnt = ver?.fixes?.length || 0;
-      vl.appendChild(el("span", "v-revise", `→ Revise & Recheck${ver ? ` (${fixCnt}건)` : ""}`));
+      vl.appendChild(el("span", "v-revise", `→ Revise & Recheck${ver ? ` (${fixCnt}건 수정)` : ""}`));
       vb.appendChild(vl);
 
       const isReady = item.status === "sent" || ib.has_fax_tiff;
       vb.appendChild(el("span", `print-chip ${isReady ? "" : "waiting"}`, item.status === "sent" ? "⎙ Print Reply Sent" : "⎙ Print Reply"));
       body.appendChild(vb);
+
+      // Show actual Verification Revisions (Before -> After) cleanly when present
+      if (ver && ver.fixes && ver.fixes.length > 0) {
+        const fl = el("div", "fixes-list");
+        for (const f of ver.fixes.slice(0, 3)) {
+          const fc = el("div", "fix-card");
+          fc.appendChild(el("div", "fb", f.before));
+          fc.appendChild(el("div", "fa", f.after ? `→ ${f.after}` : "→ (근거 없는 문장 제거)"));
+          if (f.why) fc.appendChild(el("div", "fw", f.why));
+          fl.appendChild(fc);
+        }
+        body.appendChild(fl);
+      }
+
+      if (isLiveProcessing(item) && getActiveStageFromItem(item) === 3) {
+        const curStep = Number(item.live?.current_step || 3);
+        const liveMsg =
+          curStep === 3
+            ? "1,024-D pgvector에서 부모 기억과 공유 기억(Shared Memory)을 찾는 중입니다..."
+            : curStep === 5
+            ? "Claude가 그 시절 부모의 말투로 답장 초안을 쓰고 있습니다..."
+            : "Haiku가 답장 초안의 출처와 시대 오류를 검증·수정하고 있습니다...";
+        const bar = el("div", "live-pulse-bar");
+        bar.appendChild(el("span", "dot-anim"));
+        bar.appendChild(el("span", "", liveMsg));
+        body.appendChild(bar);
+      }
     }
 
     function renderStage4(item) {
@@ -2222,11 +2358,24 @@
         errBox.style.display = "none";
       }
 
-      // Timestamped logs
+      // Timestamped logs (with live pulsing active-step row pinned at top while processing!)
       const logs = data.logs || [];
       $("dbgLogCount").textContent = `${logs.length}줄`;
       logsRoot.innerHTML = "";
-      if (logs.length === 0) {
+      if (liveRunning) {
+        const liveRow = el("div", "dlog-row");
+        liveRow.style.background = "rgba(217,139,120,0.09)";
+        liveRow.style.borderRadius = "6px";
+        liveRow.style.padding = "7px 6px";
+        liveRow.style.marginBottom = "4px";
+        const nowStr = new Date().toLocaleTimeString("ko-KR", { hour12: false });
+        liveRow.appendChild(el("span", "dlog-time", nowStr));
+        liveRow.appendChild(el("span", "dlog-stage inkback", `● ${curStep}/9`));
+        const stepMsg = activeItem.live?.label || `${STEP_NAMES[curStep] || "파이프라인"} 실행 중...`;
+        liveRow.appendChild(el("span", "dlog-msg", `${stepMsg} (${$("dbgTimerPill").textContent})`));
+        logsRoot.appendChild(liveRow);
+      }
+      if (logs.length === 0 && !liveRunning) {
         logsRoot.appendChild(el("div", "dlog-row", "기록된 로그가 없습니다."));
       } else {
         for (const entry of logs) {

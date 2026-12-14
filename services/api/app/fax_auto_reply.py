@@ -193,6 +193,56 @@ class FaxAutoReplyWorker:
                 info.update(disk)
             except (OSError, ValueError):
                 pass
+
+        # 단계가 바뀔 때마다 실시간 이벤트 로그에 세부 진행 내역을 자동 기록한다
+        cur_step = int(info.get("current_step") or 0)
+        done_step = int(info.get("last_done_step") or 0)
+        run_id = str(info.get("run_id") or "")
+        step_labels = {
+            1: "1단계 · 손글씨 VLM 전사(OCR)",
+            2: "2단계 · 호칭·날짜 기반 시점(as_of) 판정",
+            3: "3단계 · 1,024-D pgvector 기억·공유 기억 검색",
+            4: "4단계 · 시대 자료·말투 지시서(v5) 프롬프트 조립",
+            5: "5단계 · Claude 부모 말투 답장 초안 작성",
+            6: "6단계 · Haiku 출처·타임라인 근거 검증 및 수정",
+            7: "7단계 · Gemini 그 시절 필름 사진 생성",
+            8: "8단계 · 손글씨 렌더 및 흑백 팩스 TIFF 변환",
+            9: "9단계 · 대화 카드 추출 및 기억 DB 저장",
+        }
+        prev_logged_done = int(info.get("_logged_done") or 0)
+        prev_logged_cur = int(info.get("_logged_cur") or 0)
+        step_secs: dict[int, float] = {}
+        if run_id:
+            run_data = _read_json_safe(solapi_fax.INKBACK_RUNS_DIRECTORY / run_id / "run.json")
+            if run_data and isinstance(run_data.get("steps"), dict):
+                for k, v in run_data["steps"].items():
+                    if str(k).isdigit() and isinstance(v, dict):
+                        step_secs[int(k)] = float(v.get("seconds") or 0)
+
+        if done_step > prev_logged_done:
+            for s in range(prev_logged_done + 1, done_step + 1):
+                sec_str = f" ({step_secs[s]:.1f}s)" if s in step_secs else ""
+                self._emit(
+                    "INFO",
+                    "inkback",
+                    f"[완료 {s}/9] {step_labels.get(s, f'{s}단계')} 완료{sec_str}",
+                    file_id=file_id,
+                )
+            with self._state_lock:
+                if file_id in self._live_jobs:
+                    self._live_jobs[file_id]["_logged_done"] = done_step
+
+        if 1 <= cur_step <= 9 and cur_step > prev_logged_cur:
+            self._emit(
+                "INFO",
+                "inkback",
+                f"[진행 {cur_step}/9] {step_labels.get(cur_step, f'{cur_step}단계')} 시작...",
+                file_id=file_id,
+            )
+            with self._state_lock:
+                if file_id in self._live_jobs:
+                    self._live_jobs[file_id]["_logged_cur"] = cur_step
+
         return info
 
     def _emit(
@@ -829,6 +879,20 @@ def _inspect_inkback_run(run_id: str | None) -> dict[str, object] | None:
     persona_data = _read_json_safe(run_dir / "persona.json")
     persona_info = None
     if persona_data:
+        snap_extra: dict[str, object] = {}
+        if family_data and isinstance(family_data.get("snapshots"), list):
+            p_age = persona_data.get("parent_age")
+            for sn in family_data["snapshots"]:
+                if isinstance(sn, dict) and sn.get("age") == p_age:
+                    snap_extra = {
+                        "home": str(sn.get("home") or ""),
+                        "doing": str(sn.get("doing") or ""),
+                        "writing_scene": str(sn.get("writing_scene") or ""),
+                        "on_mind": sn.get("on_mind") if isinstance(sn.get("on_mind"), list) else [],
+                        "holding_on": sn.get("holding_on") if isinstance(sn.get("holding_on"), list) else [],
+                        "listening": sn.get("listening") if isinstance(sn.get("listening"), list) else [],
+                    }
+                    break
         persona_info = {
             "family_id": str(persona_data.get("family_id") or ""),
             "child_name": str(persona_data.get("child_name") or ""),
@@ -838,6 +902,7 @@ def _inspect_inkback_run(run_id: str | None) -> dict[str, object] | None:
             "mode": str(persona_data.get("mode") or ""),
             "as_of": persona_data.get("as_of"),
             "moment": str(persona_data.get("moment") or ""),
+            **snap_extra,
         }
 
     memories_data = _read_json_safe(run_dir / "memories.json")
