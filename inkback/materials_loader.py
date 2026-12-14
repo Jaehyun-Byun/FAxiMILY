@@ -173,26 +173,40 @@ def family_for_letter(text: str, lines: int = 3) -> str | None:
 
 
 DATE_PATTERN = re.compile(r"(\d{4})\s*(?:년|[.\-/])\s*(\d{1,2})\s*(?:월|[.\-/])\s*(\d{1,2})\s*(?:일)?")
+YEAR_MONTH_PATTERN = re.compile(r"(\d{4})\s*(?:년|[.\-/])\s*(\d{1,2})\s*(?:월|\.)?(?!\s*\d)")
+YEAR_ONLY_PATTERN = re.compile(r"(\d{4})\s*년")
 
 
 def writer_age_on(day: date) -> int:
-    """편지를 쓰는 서윤의 그날 만 나이 (config.WRITER_BIRTH_DATE로 센다). 부모마다 데이터 속 자녀 생일이 달라도
-    편지를 쓰는 사람은 한 사람이라, 미정에게 보내든 순영에게 보내든 같은 날이면 같은 나이다 (2026-12-10)."""
+    """편지를 쓰는 자녀의 그날 한국 나이 (임시 데모 세팅: 연도 - 생년 + 1)."""
     born = date.fromisoformat(config.WRITER_BIRTH_DATE)
-    return day.year - born.year - ((day.month, day.day) < (born.month, born.day))
+    return day.year - born.year + 1
 
 
 def letter_date(text: str, lines: int = 3) -> date | None:
-    """편지 끝(빈 줄을 뺀 마지막 세 줄)에 자녀가 적은 날: "2028년 3월 5일 서윤이가", "2028. 3. 5." (2026-12-10).
-
-    데모를 쉽게 하려고, 자녀 나이를 오늘이 아니라 이 날로 센다 (2028년이라 쓰면 지금보다 두 살 위의 서윤).
-    여러 개면 마지막 것. 없거나 있을 수 없는 날(2월 30일)이면 None.
+    """편지 끝(빈 줄을 뺀 마지막 세 줄)에 자녀가 적은 날:
+    "2019년 3월 15일", "2019년 3월", "2019. 3.", "2019년" 모두 인식한다.
+    여러 개면 마지막 것. 없거나 있을 수 없는 날이면 None.
     """
     tail = "\n".join([line for line in text.splitlines() if line.strip()][-lines:])
     found = None
     for match in DATE_PATTERN.finditer(tail):
         try:
             found = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        except ValueError:
+            continue
+    if found is not None:
+        return found
+    for match in YEAR_MONTH_PATTERN.finditer(tail):
+        try:
+            found = date(int(match.group(1)), int(match.group(2)), 15)
+        except ValueError:
+            continue
+    if found is not None:
+        return found
+    for match in YEAR_ONLY_PATTERN.finditer(tail):
+        try:
+            found = date(int(match.group(1)), 6, 15)
         except ValueError:
             continue
     return found

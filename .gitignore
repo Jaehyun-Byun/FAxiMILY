@@ -14,8 +14,11 @@ __pycache__/
 
 .env
 .env.*
+*.env
+*.env.*
 solapi.env
 !.env.example
+_demo_backup*/
 
 *.db
 *.sqlite

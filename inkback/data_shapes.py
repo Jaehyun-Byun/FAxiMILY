@@ -256,9 +256,9 @@ class Family(Shape):
         """나이와 날짜가 서로 맞는지, 스냅샷이 그 시점에 아는 카드만 근거로 삼는지 본다."""
         born = self.parent_birth_date.year
         for card in self.memories:
-            if card.occurred_on and card.occurred_on.year - born != card.age:
+            if card.occurred_on and card.occurred_on.year - born + 1 != card.age:
                 raise ValueError(
-                    f"카드 {card.id}: {card.occurred_on}이면 {card.occurred_on.year - born}살인데 age가 {card.age}다"
+                    f"카드 {card.id}: {card.occurred_on}이면 {card.occurred_on.year - born + 1}살인데 age가 {card.age}다"
                 )
         person_ids = {person.id for person in self.people}
         if person_ids:
@@ -273,8 +273,8 @@ class Family(Shape):
             raise ValueError(f"스냅샷이 있는 가족은 모든 카드에 날짜(occurred_on)가 있어야 한다: {', '.join(undated)}")
         cards = {card.id: card for card in self.memories}
         for snapshot in self.snapshots:
-            if snapshot.as_of.year - born != snapshot.age:
-                raise ValueError(f"스냅샷 {snapshot.age}살: as_of {snapshot.as_of}는 {snapshot.as_of.year - born}살이다")
+            if snapshot.as_of.year - born + 1 != snapshot.age:
+                raise ValueError(f"스냅샷 {snapshot.age}살: as_of {snapshot.as_of}는 {snapshot.as_of.year - born + 1}살이다")
             for card_id in snapshot.sources:
                 card = cards.get(card_id)
                 if card is None:
@@ -489,8 +489,8 @@ class Request(Shape):
     thread: str = Field(default="", pattern=THREAD_PATTERN)
     # 편지 끝에 자녀가 적은 날 ("2028년 3월 5일 서윤이가"). 있으면 자녀 나이(child_age)를 이 날로 센다 (2026-12-10, run_engine)
     written_on: date | None = None
-    # 이 묶음 기록 밖에서 이미 주고받은 편지 수 (2026-12-11). 0이면 묶음 기록대로. 3이면 기록이 없어도 세 번 주고받은 펜팔로 답한다 (지난 편지 내용은 모른다)
-    known: int = Field(default=0, ge=0, le=50)
+    # 이 묶음 기록 밖에서 이미 주고받은 편지 수 (임시 데모 세팅: 기본 5로 두어 라포가 형성된 상태로 답장)
+    known: int = Field(default=5, ge=0, le=50)
 
 
 TalkKind = Literal["질문", "약속", "사실", "마음", "부탁"]

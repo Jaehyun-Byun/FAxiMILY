@@ -58,7 +58,7 @@ def decide(family: data_shapes.Family, child_age: int) -> data_shapes.Persona:
         child_name=family.child_name,
         child_age=child_age,
         parent_age=child_age,
-        year=family.parent_birth_date.year + child_age,
+        year=family.parent_birth_date.year + child_age - 1,
         mode=mode,
         as_of=snapshot.as_of if snapshot else None,
         moment=snapshot.title if snapshot else "",

@@ -1,13 +1,13 @@
 {
-  "parent_name": "김정수",
+  "parent_name": "변정수",
   "relation": "아빠",
   "parent_birth_date": "1967-01-01",
   "parent_birth_precision": "year",
   "death_age": null,
-  "child_name": "유나",
-  "child_relation": "딸",
-  "child_birth_date": "2001-03-06",
-  "child_birth_note": "원문 '이른 봄 새벽'. 아내 최은정(p01)의 기록과 같은 3월 6일. 30살 답장 시점(3월 12일)이 '며칠 전 유나 태어남'이 되게 했다",
+  "child_name": "재현",
+  "child_relation": "아들",
+  "child_birth_date": "1999-03-06",
+  "child_birth_note": "변재현 1999년 3월 6일생 (임시 데모 세팅)",
   "hometown": "충청북도 청주",
   "education": "청주의 상업고등학교 졸업 (주산, 부기, 타자 자격증). 서른셋에 방송통신대 경영학과 입학",
   "looks": "키 176cm, 머리는 늘 짧게 깎았다. 어깨가 넓고 손이 크다",
@@ -32,78 +32,78 @@
     },
     {
       "text": "학벌 이야기가 나오면 말수가 줄어든다. 고졸이라고 무시당한 기억을 원망보다는 오기로 바꿔 산다",
-      "from_age": 19,
+      "from_age": 20,
       "note": "추정: 은행에서 대졸 동기와의 차이를 알게 된 때부터"
     },
     {
       "text": "돈을 함부로 쓰지 않지만 식구 일에는 아끼지 않는다",
-      "from_age": 25,
+      "from_age": 26,
       "note": "부모님과 동생들을 사창동 아파트로 옮겨 드린 무렵부터"
     },
     {
       "text": "아내가 걱정을 늘어놓으면 끝까지 듣고 '걱정 마라' 한마디로 끝낸다",
-      "from_age": 29,
+      "from_age": 30,
       "note": "결혼한 뒤부터"
     }
   ],
   "life": [
     {
-      "age_from": 16,
-      "age_to": 18,
+      "age_from": 17,
+      "age_to": 19,
       "place": "청주의 상업고등학교",
       "doing": "상고 학생 (주산, 부기, 타자 자격증 공부)"
     },
     {
-      "age_from": 19,
-      "age_to": 19,
+      "age_from": 20,
+      "age_to": 20,
       "place": "충청은행 청주 시내 지점",
       "doing": "은행 신입 행원"
     },
     {
-      "age_from": 20,
-      "age_to": 21,
+      "age_from": 21,
+      "age_to": 22,
       "place": "강원도 철원 전방 부대",
       "doing": "군 복무 (은행은 휴직)"
     },
     {
-      "age_from": 22,
-      "age_to": 24,
+      "age_from": 23,
+      "age_to": 25,
       "place": "충청은행 청주 시내 지점",
       "doing": "제대 후 복직한 행원. 동생들 등록금을 댄다"
     },
     {
-      "age_from": 25,
-      "age_to": 26,
+      "age_from": 26,
+      "age_to": 27,
       "place": "청주 사창동 13평 아파트 (부모님, 동생들과)",
       "doing": "행원. 26살 여름 대리 승진 시험 합격"
     },
     {
-      "age_from": 27,
-      "age_to": 27,
+      "age_from": 28,
+      "age_to": 28,
       "place": "청주에서 서울 마포로",
       "doing": "은행 퇴출로 일을 잃고, 가을에 마포 녹음실 실장이 됨"
     },
     {
-      "age_from": 28,
-      "age_to": 28,
+      "age_from": 29,
+      "age_to": 29,
       "place": "서울 마포",
       "doing": "녹음실 실장. 은정 씨와 연애"
     },
     {
-      "age_from": 29,
-      "age_to": 32,
+      "age_from": 30,
+      "age_to": 33,
       "place": "서울 망원동 전세 투룸",
-      "doing": "녹음실 실장. 29살 봄 결혼, 30살 봄 유나 태어남"
+      "doing": "녹음실 실장. 결혼 후 망원동 신혼 생활, 1999년 봄 아들 재현 태어남"
     },
     {
-      "age_from": 33,
-      "age_to": 34,
+      "age_from": 34,
+      "age_to": 35,
       "place": "서울 망원동",
       "doing": "녹음실 실장과 방송통신대 경영학과 공부"
     },
     {
-      "age_from": 35,
-      "age_to": 35,
+      "age_from": 36,
+      "age_to": 36,
       "place": "서울 망원동",
       "doing": "마포 세무사 사무실 사무장, 방송통신대 3학년"
     }
