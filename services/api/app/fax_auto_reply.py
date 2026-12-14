@@ -210,15 +210,15 @@ class FaxAutoReplyWorker:
         done_step = int(info.get("last_done_step") or 0)
         run_id = str(info.get("run_id") or "")
         step_labels = {
-            1: "1단계 · 손글씨 VLM 전사(OCR)",
-            2: "2단계 · 호칭·날짜 기반 시점(as_of) 판정",
-            3: "3단계 · 1,024-D pgvector 기억·공유 기억 검색",
-            4: "4단계 · 시대 자료·말투 지시서(v5) 프롬프트 조립",
-            5: "5단계 · Claude 부모 말투 답장 초안 작성",
-            6: "6단계 · Haiku 출처·타임라인 근거 검증 및 수정",
-            7: "7단계 · Gemini 그 시절 필름 사진 생성",
-            8: "8단계 · 손글씨 렌더 및 흑백 팩스 TIFF 변환",
-            9: "9단계 · 대화 카드 추출 및 기억 DB 저장",
+            1: "1단계 / 손글씨 VLM 전사(OCR)",
+            2: "2단계 / 호칭과 날짜 기반 시점(as_of) 판정",
+            3: "3단계 / 1,024-D pgvector 기억 및 공유 기억 검색",
+            4: "4단계 / 시대 자료와 말투 지시서(v5) 프롬프트 조립",
+            5: "5단계 / AI 부모 말투 답장 초안 작성",
+            6: "6단계 / AI 출처 및 타임라인 근거 검증과 수정",
+            7: "7단계 / AI 그 시절 필름 사진 생성",
+            8: "8단계 / 손글씨 렌더 및 흑백 팩스 TIFF 변환",
+            9: "9단계 / 대화 카드 추출 및 기억 DB 저장",
         }
         prev_logged_done = int(info.get("_logged_done") or 0)
         prev_logged_cur = int(info.get("_logged_cur") or 0)
@@ -350,9 +350,9 @@ class FaxAutoReplyWorker:
         if not self.running:
             self.start()
         msg = (
-            f"진행 중 작업 {cancelled}건 중단 및 리셋 완료 · 새 팩스 수신 대기 중"
+            f"진행 중 작업 {cancelled}건 중단 및 리셋 완료, 새 팩스 수신 대기 중"
             if cancelled
-            else "화면 리셋 완료 · 새 팩스 수신 대기 중"
+            else "화면 리셋 완료, 새 팩스 수신 대기 중"
         )
         self._emit("INFO", "system", msg)
         return {
@@ -523,11 +523,11 @@ class FaxAutoReplyWorker:
         with self._state_lock:
             self._cancel_events[provider_file_id] = cancel_event
         try:
-            self._set_live_stage(provider_file_id, "receive", "팩스 들어감 · 워커가 인식함")
+            self._set_live_stage(provider_file_id, "receive", "팩스 들어감, 워커가 인식함")
             self._emit(
                 "INFO",
                 "receive",
-                f"팩스 들어감 · 워커가 인식함 (발신={sender_number or '알 수 없음'})",
+                f"팩스 들어감, 워커가 인식함 (발신={sender_number or '알 수 없음'})",
                 file_id=provider_file_id,
             )
             if has_local_file and stored_event and stored_event.document_path:
@@ -576,11 +576,11 @@ class FaxAutoReplyWorker:
             now = datetime.now(timezone.utc)
             letter_id = letter.save_generated_reply(generated["content"], now)
             run_id = generated["run_id"]
-            self._set_live_stage(provider_file_id, "sending", f"보관함 #{letter_id} 저장 완료 · 팩스 발송 중")
+            self._set_live_stage(provider_file_id, "sending", f"보관함 #{letter_id} 저장 완료, 팩스 발송 중")
             self._emit(
                 "INFO",
                 "archive",
-                f"답장 생성 완료 · 보관함 #{letter_id}에 들어감 (run_id={run_id})",
+                f"답장 생성 완료, 보관함 #{letter_id}에 들어감 (run_id={run_id})",
                 file_id=provider_file_id,
             )
 
@@ -667,7 +667,7 @@ class FaxAutoReplyWorker:
             status="processing",
             incoming_event_id=incoming_event_id,
         )
-        self._set_live_stage(provider_file_id, "receive", "가상 팩스 투입됨 · 처리 시작")
+        self._set_live_stage(provider_file_id, "receive", "가상 팩스 투입됨, 처리 시작")
         self._emit(
             "INFO",
             "receive",
@@ -726,11 +726,11 @@ class FaxAutoReplyWorker:
             now = datetime.now(timezone.utc)
             letter_id = letter.save_generated_reply(generated["content"], now)
             run_id = generated["run_id"]
-            self._set_live_stage(provider_file_id, "sending", f"보관함 #{letter_id} 저장 완료 · 가상 발송 마무리")
+            self._set_live_stage(provider_file_id, "sending", f"보관함 #{letter_id} 저장 완료, 가상 발송 마무리")
             self._emit(
                 "INFO",
                 "archive",
-                f"답장 생성 완료 · 보관함 #{letter_id} 저장 (run_id={run_id})",
+                f"답장 생성 완료, 보관함 #{letter_id} 저장 (run_id={run_id})",
                 file_id=provider_file_id,
             )
             outgoing_event_id = fax.save_fax_event(

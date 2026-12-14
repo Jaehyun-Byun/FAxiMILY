@@ -11,6 +11,8 @@ faking()   이 안에서는 Claude 대신 단계가 건넨 예시 답을 돌려�
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from pydantic import ValidationError
+
 import config
 
 
@@ -95,19 +97,39 @@ def parse(
     if effort:
         request["output_config"] = {"effort": effort}
 
-    response = anthropic.Anthropic().beta.messages.parse(**request)
-    usage = getattr(response, "usage", None)
-    # 대체 모델로 넘어갔으면 실제로 답한 모델이 남는다
-    _record(getattr(response, "model", "") or "", getattr(usage, "input_tokens", 0), getattr(usage, "output_tokens", 0))
+    client = anthropic.Anthropic()
+    last_error: Exception | None = None
+    for attempt in range(2):
+        req = dict(request)
+        if attempt == 1:
+            # 1차 시도에서 thinking 과다 등으로 JSON이 잘렸을 때(json_invalid) effort를 낮춰 안전하게 1회 재시도한다
+            if req.get("output_config", {}).get("effort") in (None, "high", "max"):
+                req["output_config"] = {"effort": "medium"}
+        try:
+            response = client.beta.messages.parse(**req)
+        except ValidationError as exc:
+            last_error = exc
+            if attempt == 0:
+                continue
+            raise
+        usage = getattr(response, "usage", None)
+        # 대체 모델로 넘어갔으면 실제로 답한 모델이 남는다
+        _record(getattr(response, "model", "") or "", getattr(usage, "input_tokens", 0), getattr(usage, "output_tokens", 0))
 
-    if response.stop_reason == "refusal":
-        category = response.stop_details.category if response.stop_details else None
-        raise RuntimeError(f"Claude가 거절했다 (분류: {category}). 편지나 지시문을 확인한다")
-    if response.stop_reason == "max_tokens":
-        raise RuntimeError("답이 길이 제한(max_tokens)에서 잘렸다")
-    if response.parsed_output is None:
-        raise RuntimeError("답을 정해 둔 모양으로 읽지 못했다")
-    return response.parsed_output
+        if response.stop_reason == "refusal":
+            category = response.stop_details.category if response.stop_details else None
+            raise RuntimeError(f"AI가 응답을 거절했습니다 (분류: {category}). 편지나 지시문을 확인해 주세요")
+        if response.stop_reason == "max_tokens":
+            if attempt == 0:
+                continue
+            raise RuntimeError("답이 길이 제한(max_tokens)에서 잘렸습니다")
+        if response.parsed_output is None:
+            if attempt == 0:
+                continue
+            raise RuntimeError("답을 정해 둔 JSON 형식으로 읽지 못했습니다")
+        return response.parsed_output
+    assert last_error is not None
+    raise last_error
 
 
 def _record(model: str, input_tokens: int | None, output_tokens: int | None) -> None:

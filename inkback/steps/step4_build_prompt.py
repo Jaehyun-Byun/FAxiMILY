@@ -98,7 +98,7 @@ def run(run_dir: Path) -> Path:
     snapshot = family.snapshot_at(persona.parent_age) if persona.as_of else None
     stage, child_now = _child_stage(family, persona, snapshot)
     common, rare = answer_moment.things(day)
-    history = run_folder.read(run_dir, "history.json")
+    history = run_folder.read(run_dir, "history.json").known_at(as_of=persona.as_of, parent_age=persona.parent_age)
     letter_no = len(history.exchanges) + 1 + request.known  # known: 기록 밖에서 이미 주고받은 편지 수 (2026-12-11)
     moved_days = (persona.as_of - snapshot.as_of).days if snapshot and persona.as_of > snapshot.as_of else 0
 

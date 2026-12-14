@@ -75,8 +75,14 @@ def run(run_dir: Path) -> Path:
         ),
         top_k=top_k,
     )
-    found_talk = memory_store.search_talk(history, letter.text, TALK_SIMILAR) if history.exchanges else []
-    talk, talk_method = talk_cards(history, found_talk)
+    known_history = history.known_at(as_of=persona.as_of, parent_age=persona.parent_age)
+    allowed_talk_ids = [card.id for exchange in known_history.exchanges for card in exchange.cards]
+    found_talk = (
+        memory_store.search_talk(history, letter.text, TALK_SIMILAR, allowed_card_ids=allowed_talk_ids)
+        if allowed_talk_ids
+        else []
+    )
+    talk, talk_method = talk_cards(known_history, found_talk)
     memories = memories.model_copy(update={"talk": talk, "talk_method": talk_method})
     return run_folder.write(run_dir, OUTPUT, memories)
 
@@ -89,7 +95,7 @@ def stand_in(run_dir: Path) -> Path:
     """
     family = run_folder.read(run_dir, "family.json")
     persona = run_folder.read(run_dir, "persona.json")
-    history = run_folder.read(run_dir, "history.json")
+    history = run_folder.read(run_dir, "history.json").known_at(as_of=persona.as_of, parent_age=persona.parent_age)
     known = family.cards_known(as_of=persona.as_of, parent_age=persona.parent_age)
     newest_first = sorted(known, key=lambda card: (card.age, card.occurred_on or date.min), reverse=True)
     cards = newest_first[:STAND_IN_LIMIT]

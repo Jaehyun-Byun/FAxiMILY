@@ -547,6 +547,17 @@ class History(Shape):
     def open_cards(self) -> list[TalkCard]:
         return [card for exchange in self.exchanges for card in exchange.cards if card.open]
 
+    def known_at(self, *, as_of: date | None = None, parent_age: int | None = None) -> "History":
+        """답장 시점(as_of 또는 parent_age)까지 주고받은 편지만 남긴다. 그 뒤 시점의 편지/대화 카드는 제외한다."""
+        kept = []
+        for exchange in self.exchanges:
+            if parent_age is not None and exchange.parent_age > parent_age:
+                continue
+            if as_of is not None and exchange.as_of is not None and exchange.as_of > as_of:
+                continue
+            kept.append(exchange)
+        return self.model_copy(update={"exchanges": kept})
+
 
 # ---------------- 실행 폴더: 엔진이 만드는 것 ----------------
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>faximily · FAXAI 실팩스 자동 회신 전용 모니터</title>
+  <title>faximily | FAXAI 실팩스 자동 회신 전용 모니터</title>
   <style>
     :root {
       --bg: #141312;
@@ -1433,7 +1433,7 @@
       <button id="demoBtn" type="button" class="ghost">UI 미리보기</button>
       <button id="prepareNewBtn" type="button" class="ghost">새 팩스 대기</button>
       <button id="pollBtn" type="button" class="mint">지금 조회</button>
-      <button id="openDrawerBtn" type="button" class="ghost">관리 · 로그</button>
+      <button id="openDrawerBtn" type="button" class="ghost">관리 / 로그</button>
     </div>
   </header>
 
@@ -1443,29 +1443,29 @@
       <button type="button" class="rail-btn active" data-stage="1">
         <span class="rail-num">01</span>
         <span class="rail-text">
-          <span class="rail-title">팩스 수신 · 전사</span>
-          <span class="rail-sub" id="railSub1">Fax 보정 · VLM OCR</span>
+          <span class="rail-title">팩스 수신 및 전사</span>
+          <span class="rail-sub" id="railSub1">Fax 보정 / VLM OCR</span>
         </span>
       </button>
       <button type="button" class="rail-btn" data-stage="2">
         <span class="rail-num">02</span>
         <span class="rail-text">
-          <span class="rail-title">시점 · 페르소나</span>
-          <span class="rail-sub" id="railSub2">같은 나이 · as_of 컷오프</span>
+          <span class="rail-title">시점 및 페르소나</span>
+          <span class="rail-sub" id="railSub2">같은 나이 / as_of 컷오프</span>
         </span>
       </button>
       <button type="button" class="rail-btn" data-stage="3">
         <span class="rail-num">03</span>
         <span class="rail-text">
-          <span class="rail-title">기억 검색 · 검증</span>
-          <span class="rail-sub" id="railSub3">1,024-D RAG · 근거 검증</span>
+          <span class="rail-title">기억 검색 및 검증</span>
+          <span class="rail-sub" id="railSub3">1,024-D RAG / 근거 검증</span>
         </span>
       </button>
       <button type="button" class="rail-btn" data-stage="4">
         <span class="rail-num">04</span>
         <span class="rail-text">
-          <span class="rail-title">사진 · 손글씨 발송</span>
-          <span class="rail-sub" id="railSub4">필름 사진 · 팩스 회신</span>
+          <span class="rail-title">사진 및 손글씨 발송</span>
+          <span class="rail-sub" id="railSub4">필름 사진 / 팩스 회신</span>
         </span>
       </button>
     </nav>
@@ -1492,7 +1492,7 @@
     <section class="debug-dock" id="debugDock">
       <div class="debug-head" id="debugToggle">
         <div class="debug-head-left">
-          <span class="debug-title">실시간 디버그 · 단계별 소요 시간</span>
+          <span class="debug-title">실시간 디버그 / 단계별 소요 시간</span>
           <span class="debug-pill" id="dbgStatusPill">대기</span>
           <span class="debug-pill coral" id="dbgTimerPill">0.0s</span>
           <span class="debug-pill" id="dbgTokensPill">0 tok</span>
@@ -1526,7 +1526,7 @@
   <div id="drawerBackdrop" class="drawer-backdrop"></div>
   <aside id="drawer" class="drawer">
     <div class="drawer-head">
-      <h3>워커 관리 · 실시간 로그</h3>
+      <h3>워커 관리 / 실시간 로그</h3>
       <button id="closeDrawerBtn" type="button" class="ghost">닫기</button>
     </div>
     <div class="kv-grid">
@@ -1642,9 +1642,9 @@
           wanted: true,
           caption: "구인란 오리려고 신문 사러 가던 길. 볼 빨간 건 추워서야",
           date_stamp: "'92 11 18",
-          made_by: "gemini-nano-banana-2.1",
+          made_by: "ai-photo-generator",
         },
-        paper: { paper: "blank", label: "완전 백지 · 대광유리 손글씨 (흑백 팩스)" },
+        paper: { paper: "blank", label: "완전 백지 / 대광유리 손글씨 (흑백 팩스)" },
         talk: { thread: "p01", letter_no: 1, cards_count: 6, in_db: true },
         has_preview_jpg: false,
         has_photo_jpg: false,
@@ -1658,6 +1658,8 @@
     let manualStage = null; // null = auto-follow active live step
     let demoMode = false;
     let demoTimer = null;
+    let stage2HoldItemId = null;
+    let stage2HoldUntil = 0;
 
     function el(tag, className, text) {
       const n = document.createElement(tag);
@@ -1684,8 +1686,19 @@
       if (liveStage === "sending") return 4;
       if (liveStage === "receive") return 1;
       if (cur <= 1) return 1;
-      if (cur === 2 || cur === 4) return 2;
-      if (cur === 3 || cur === 5 || cur === 6) return 3;
+
+      const itemKey = item.provider_file_id || item.run_id || "active";
+      if (cur >= 2 && cur <= 6) {
+        if (stage2HoldItemId !== itemKey) {
+          stage2HoldItemId = itemKey;
+          stage2HoldUntil = Date.now() + 3500;
+        }
+        const hasMemories = Boolean(item.inkback?.memories);
+        if (cur === 2) return 2;
+        if (cur === 3 && !hasMemories) return 2;
+        if (Date.now() < stage2HoldUntil) return 2;
+        return 3;
+      }
       return 4;
     }
 
@@ -1808,7 +1821,7 @@
           "div",
           "ocr-snippet",
           item.incoming?.has_document
-            ? "수신된 팩스 비율·기울기·180° 회전을 자동 보정했습니다."
+            ? "수신된 팩스 비율, 기울기, 180° 회전을 자동 보정했습니다."
             : ib.ocr_text
             ? "텍스트 입력 (팩스 이미지 없음)"
             : "수신된 팩스 문서 없음"
@@ -1866,7 +1879,7 @@
       if (runningThis) {
         const bar = el("div", "live-pulse-bar");
         bar.appendChild(el("span", "dot-anim"));
-        bar.appendChild(el("span", "", "Claude VLM이 손글씨 편지를 읽고 호칭과 날짜를 분석하는 중입니다..."));
+        bar.appendChild(el("span", "", "VLM이 손글씨 편지를 읽고 호칭과 날짜를 분석하는 중입니다..."));
         body.appendChild(bar);
       }
     }
@@ -1937,7 +1950,7 @@
       if (persona.mode) tags.appendChild(el("span", "tag-pill coral", `${persona.mode} 모드`));
       if (req.written_on) tags.appendChild(el("span", "tag-pill", `편지 날짜 ${req.written_on}`));
       if (req.reply_prompt) tags.appendChild(el("span", "tag-pill", req.reply_prompt.replace(".txt", "")));
-      if (req.thread) tags.appendChild(el("span", "tag-pill mint", `Thread · ${req.thread}`));
+      if (req.thread) tags.appendChild(el("span", "tag-pill mint", `Thread: ${req.thread}`));
       mc.appendChild(tags);
       body.appendChild(mc);
 
@@ -1945,13 +1958,13 @@
       const sGrid = el("div", "snapshot-grid");
       if (persona.home || persona.doing) {
         const b = el("div", "snap-box");
-        b.appendChild(el("div", "sk", "그날의 자리 · 일상"));
-        b.appendChild(el("div", "sv", [persona.home, persona.doing].filter(Boolean).join(" — ")));
+        b.appendChild(el("div", "sk", "그날의 자리 / 일상"));
+        b.appendChild(el("div", "sv", [persona.home, persona.doing].filter(Boolean).join(" / ")));
         sGrid.appendChild(b);
       }
       if (persona.writing_scene || (persona.listening && persona.listening.length)) {
         const b = el("div", "snap-box");
-        b.appendChild(el("div", "sk", "답장 쓰는 순간 · 듣던 노래"));
+        b.appendChild(el("div", "sk", "답장 쓰는 순간 / 듣던 노래"));
         const parts = [];
         if (persona.writing_scene) parts.push(persona.writing_scene);
         if (persona.listening && persona.listening.length) parts.push(`♪ ${persona.listening.join(", ")}`);
@@ -1975,7 +1988,7 @@
       if (isLiveProcessing(item) && getActiveStageFromItem(item) === 2) {
         const bar = el("div", "live-pulse-bar");
         bar.appendChild(el("span", "dot-anim"));
-        bar.appendChild(el("span", "", "답장 시점(as_of)과 시대 자료·말투 지시서(v5)를 조립하고 있습니다..."));
+        bar.appendChild(el("span", "", "시점(as_of)과 페르소나를 확정했습니다. 이제 기억 DB에서 관련 기억을 검색하고 있습니다..."));
         body.appendChild(bar);
       }
     }
@@ -1993,7 +2006,7 @@
       const hasParent = Boolean(mems?.top_k?.length);
       const hasShared = Boolean(mems?.talk?.length);
       radar.appendChild(buildRadarSvg(hasParent || true, hasShared));
-      radar.appendChild(el("div", "radar-label", "1,024-D · pgvector"));
+      radar.appendChild(el("div", "radar-label", "1,024-D / pgvector"));
       rag.appendChild(radar);
 
       const cards = el("div", "mem-cards");
@@ -2036,12 +2049,12 @@
       vl.appendChild(el("span", "v-title", "Post-hoc Verification"));
 
       const v1 = el("span", "v-item");
-      v1.appendChild(el("span", "v-icon", ver ? (ver.passed_sources ? "✓" : "!") : "·"));
+      v1.appendChild(el("span", "v-icon", ver ? (ver.passed_sources ? "✓" : "!") : "-"));
       v1.appendChild(el("span", "", `Sources${ver ? ` (${ver.cited.length} cited)` : ""}`));
       vl.appendChild(v1);
 
       const v2 = el("span", "v-item");
-      v2.appendChild(el("span", "v-icon", ver ? (ver.passed_timeline ? "✓" : "!") : "·"));
+      v2.appendChild(el("span", "v-icon", ver ? (ver.passed_timeline ? "✓" : "!") : "-"));
       v2.appendChild(el("span", "", "Timeline"));
       vl.appendChild(v2);
 
@@ -2072,8 +2085,8 @@
           curStep === 3
             ? "1,024-D pgvector에서 부모 기억과 공유 기억(Shared Memory)을 찾는 중입니다..."
             : curStep === 5
-            ? "Claude가 그 시절 부모의 말투로 답장 초안을 쓰고 있습니다..."
-            : "Haiku가 답장 초안의 출처와 시대 오류를 검증·수정하고 있습니다...";
+            ? "AI가 그 시절 부모의 말투로 답장 초안을 쓰고 있습니다..."
+            : "AI가 답장 초안의 출처와 시대 오류를 검증 및 수정하고 있습니다...";
         const bar = el("div", "live-pulse-bar");
         bar.appendChild(el("span", "dot-anim"));
         bar.appendChild(el("span", "", liveMsg));
@@ -2123,7 +2136,7 @@
             : item.status === "sent"
             ? "손글씨 답장 팩스 발송 완료"
             : item.status === "processing"
-            ? "손글씨 렌더링 · 처리 중"
+            ? "손글씨 렌더링 및 처리 중"
             : "발송 대기"
         )
       );
@@ -2230,10 +2243,10 @@
 
       const fam = item.inkback?.family;
       const persona = item.inkback?.persona;
-      $("railSub1").textContent = fam?.parent_name ? `→ ${fam.parent_name} (${fam.relation || "부모"})` : "Fax 보정 · VLM OCR";
-      $("railSub2").textContent = persona?.as_of ? `${persona.year}년 · as_of ${persona.as_of}` : "같은 나이 · as_of 컷오프";
-      $("railSub3").textContent = item.inkback?.memories ? `기억 ${item.inkback.memories.top_k.length}장 · 검증` : "1,024-D RAG · 근거 검증";
-      $("railSub4").textContent = item.status === "sent" ? "발송 완료" : "필름 사진 · 팩스 회신";
+      $("railSub1").textContent = fam?.parent_name ? `→ ${fam.parent_name} (${fam.relation || "부모"})` : "Fax 보정 / VLM OCR";
+      $("railSub2").textContent = persona?.as_of ? `${persona.year}년 / as_of ${persona.as_of}` : "같은 나이 / as_of 컷오프";
+      $("railSub3").textContent = item.inkback?.memories ? `기억 ${item.inkback.memories.top_k.length}장 / 검증` : "1,024-D RAG / 근거 검증";
+      $("railSub4").textContent = item.status === "sent" ? "발송 완료" : "필름 사진 / 팩스 회신";
 
       $("slideHeading").textContent = STAGE_TITLES[stage];
       $("slideCounter").textContent = `0${stage} / 04`;
@@ -2285,7 +2298,7 @@
         $("dbgRunId").textContent = "-";
       } else {
         const stText = liveRunning
-          ? `실행 중 · ${curStep}단계 (${STEP_NAMES[curStep] || activeItem.live?.stage || "처리"})`
+          ? `실행 중 / ${curStep}단계 (${STEP_NAMES[curStep] || activeItem.live?.stage || "처리"})`
           : activeItem.status === "sent"
           ? "완료"
           : activeItem.status === "failed"
@@ -2332,7 +2345,7 @@
         if (s?.stand_in) detailParts.push("대역");
         if (s?.status === "error" && s?.message) detailParts.push(s.message);
         else if (!detailParts.length && s?.message) detailParts.push(s.message);
-        row.appendChild(el("span", "st-detail", detailParts.join(" · ") || (rowState === "running" ? "실행 중..." : "대기")));
+        row.appendChild(el("span", "st-detail", detailParts.join(" / ") || (rowState === "running" ? "실행 중..." : "대기")));
         row.appendChild(el("span", "st-time", s?.at ? fmtTime(s.at) : "-"));
         stepsRoot.appendChild(row);
       }
@@ -2346,7 +2359,7 @@
         if (ib?.persona?.as_of) metaRoot.appendChild(el("span", "", `시점: ${ib.persona.as_of} (${ib.persona.parent_age}세)`));
         if (ib?.memories?.method) metaRoot.appendChild(el("span", "", ib.memories.method.includes("pgvector") ? "DB: pgvector 1024-D" : "DB: 대역"));
       } else {
-        metaRoot.appendChild(el("span", "", `워커: ${data.worker?.running ? "실행 중" : "중지됨"} · 마지막 폴링: ${fmtTime(data.worker?.last_polled_at)}`));
+        metaRoot.appendChild(el("span", "", `워커: ${data.worker?.running ? "실행 중" : "중지됨"} / 마지막 폴링: ${fmtTime(data.worker?.last_polled_at)}`));
       }
 
       // Error box

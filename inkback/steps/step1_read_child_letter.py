@@ -18,6 +18,7 @@
 
 import base64
 import io
+import re
 from pathlib import Path
 
 from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
@@ -85,8 +86,29 @@ def _ask_with_family_hints() -> str:
         hints.append(f"보내는 자녀 이름 후보: {', '.join(children)}")
     return (
         f"{ASK}\n"
-        f"[참고 이름 후보 — 손글씨가 흘려 써져 비슷하게 보일 때만 참고] {' / '.join(hints)}"
+        f"[참고 이름 후보 (손글씨가 흘려 써져 비슷하게 보일 때만 참고)] {' / '.join(hints)}"
     )
+
+
+def _needs_flip_retry(text: str, unclear: list[str]) -> bool:
+    """빈 결과이거나 [?] 표식이 많거나 거꾸로 스캔된 징후가 있으면 180도 뒤집어 재인식한다."""
+    if not text:
+        return True
+    unknown_count = text.count("[?]")
+    korean_count = len(re.findall(r"[가-힣]", text))
+    if unknown_count >= 3:
+        return True
+    if unknown_count >= 1 and korean_count < 15:
+        return True
+    unclear_joined = " ".join(unclear)
+    if any(token in unclear_joined for token in ("거꾸로", "뒤집", "180", "역방향", "회전")):
+        return True
+    return False
+
+
+def _read_quality(text: str) -> tuple[int, int]:
+    """[?] 개수가 적고 한글 글자 수가 많은 읽기 결과를 더 좋은 결과로 본다."""
+    return (-text.count("[?]"), len(re.findall(r"[가-힣]", text)))
 
 
 class Reading(data_shapes.Shape):
@@ -125,8 +147,8 @@ def read_photo(path: Path) -> Reading:
         effort=READ_EFFORT,
     )
     text = reading.text.strip()
-    if not text and path.suffix.lower() != ".pdf" and _has_visible_content(path):
-        reading = claude_api.parse(
+    if _needs_flip_retry(text, reading.unclear) and path.suffix.lower() != ".pdf" and _has_visible_content(path):
+        flipped = claude_api.parse(
             model=config.GENERATE_MODEL,
             system=system_rules,
             user=[*photo_blocks(path, rotate=180), {"type": "text", "text": ask_text}],
@@ -134,7 +156,10 @@ def read_photo(path: Path) -> Reading:
             example={"text": EXAMPLE["text"], "unclear": EXAMPLE["unclear"]},
             effort=READ_EFFORT,
         )
-        text = reading.text.strip()
+        flipped_text = flipped.text.strip()
+        if flipped_text and (not text or _read_quality(flipped_text) > _read_quality(text)):
+            reading = flipped
+            text = flipped_text
     if not text:
         raise ValueError(f"{path.name}에서 편지 글을 찾지 못했다 (빈 종이, 너무 흐린 사진, 편지가 아닌 사진)")
     return Reading(text=text, unclear=reading.unclear)

@@ -322,12 +322,22 @@ def remember(history: data_shapes.History, *, embedder=None) -> int:
     return count
 
 
-def search_talk(history: data_shapes.History, text: str, k: int = 6, *, embedder=None) -> list[dict]:
+def search_talk(
+    history: data_shapes.History,
+    text: str,
+    k: int = 6,
+    *,
+    allowed_card_ids: list[str] | None = None,
+    embedder=None,
+) -> list[dict]:
     """앞의 편지에서 뽑은 대화 카드 가운데 이번 편지(text)와 비슷한 k장: [{"id", "score"}] (3단계).
 
     찾기 전에 묶음 파일(원본)을 DB에 맞춰 넣는다. 9단계가 DB 없이 돌았던 편지도 여기서 따라 들어간다.
+    allowed_card_ids를 주면 그 목록 안의 카드(답장 시점까지의 편지 카드)에서만 찾는다.
     """
     if not history.thread or not history.exchanges:
+        return []
+    if allowed_card_ids is not None and not allowed_card_ids:
         return []
     embedder = embedder or default_embedder()
     with connect() as conn:
@@ -335,17 +345,22 @@ def search_talk(history: data_shapes.History, text: str, k: int = 6, *, embedder
             raise OutOfSync("기억 DB의 표가 memory_store_schema.sql과 다르다. python memory_store.py sync를 먼저 한다")
         _put_thread(conn, history, embedder)
         conn.commit()
+        where = "t.thread = %(thread)s"
+        params: dict = {"query": embedder.encode([text])[0], "model": embedder.name, "thread": history.thread, "k": k}
+        if allowed_card_ids is not None:
+            where += " AND t.card_id = ANY(%(allowed)s)"
+            params["allowed"] = allowed_card_ids
         rows = conn.execute(
-            """
+            f"""
             SELECT t.card_id, 1 - (e.embedding <=> %(query)s) AS similarity
             FROM talk_cards t
             JOIN talk_embeddings e
               ON e.thread = t.thread AND e.card_id = t.card_id AND e.model = %(model)s AND e.content_hash = t.content_hash
-            WHERE t.thread = %(thread)s
+            WHERE {where}
             ORDER BY e.embedding <=> %(query)s
             LIMIT %(k)s
             """,
-            {"query": embedder.encode([text])[0], "model": embedder.name, "thread": history.thread, "k": k},
+            params,
         ).fetchall()
     return [{"id": card_id, "score": round(float(similarity), 4)} for card_id, similarity in rows]
 

@@ -312,7 +312,7 @@ def on_plain(paper: Paper) -> Paper:
         paper,
         label="줄 없는 흰 종이 (A4 복사지, 검정 젤펜)",
         sheet="",
-        line=66, left=130, right=110, top=150, bottom=130,
+        line=66, left=210, right=130, top=150, bottom=130,
         paper=(249, 249, 246), rule=(0, 0, 0), rule_kind="none",
         ink=(18, 18, 24), ink_alpha=244, margin_line=None, deco="", date_at="end",
         aging=0.03, blobs=0.01,
