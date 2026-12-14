@@ -90,6 +90,7 @@ PHOTO_GAP = 28  # 사진과 그 옆 글 사이 (px)
 PHOTO_OVERHANG = 30  # 사진이 오른쪽 여백으로 비어져 나가는 만큼 (px)
 PHOTO_TOP = 8  # 사진 윗변을 그 줄의 윗선에서 얼마나 내려 붙이나 (px)
 CAPTION_SCALE = 0.68  # 사진 밑 글의 글씨 크기와 줄 간격 = 본문의 몇 배 (본문과 구분되게 작게, 2026-12-10)
+PHOTO_END_SHARE = 1.0  # 사진을 글 맨 아래에 붙일 때(photo_at = "end") 사진 폭 = 글 칸 폭의 몇 배. 가로로 꽉 채운다 (2026-12-10)
 CAPTION_X = 70  # 사진 왼쪽 끝에서 사진 밑 글이 시작하는 곳 (px). 그 앞에 사진을 가리키는 화살표를 그린다
 
 
@@ -123,6 +124,7 @@ class Paper:
     who: str = "woman"  # 어울리는 사람 (2026-12-10): "woman" 엄마, "man" 아빠
     mottle: float = 1.0  # 얼룩덜룩한 정도 (2026-12-10): 펜 누르는 힘에 따른 잉크 농담. 낮을수록 글씨가 고르다
     hand_scale: float = 1.0  # 그 사람 글씨의 크기 비율 (HAND_SIZE, with_hand)
+    photo_at: str = "end"  # 사진 자리 (2026-12-10): "end" 글이 끝난 다음 장 맨 위에 글 칸 폭을 가로로 채워 붙이고, 날짜와 서명은 그 밑에 (2026-12-11) | "side" 사진과 가장 닮은 문단 옆
     clean: bool = False  # 완전 백지 (2026-12-10): 종이 결, 얼룩, 바랜 가장자리, 접힌 자국 없이 새하얀 종이 (on_blank)
 
     @property
@@ -208,7 +210,8 @@ HANDS = (
 )
 # 사람마다 글씨 크기 비율 (2026-12-10). 같은 시대 편지지에서도 글꼴마다 커 보이는 정도가 달라, 사람마다 맞춘다.
 # p01 미정은 글자가 커 보여 조금 줄였다 (맛있는체일 때 맞춘 값. 2026-12-10에 대광유리로 바꿨다)
-HAND_SIZE = {"p01": 0.77}
+# p02 상훈은 글씨가 커서 답장이 장을 넘어 엄마와 비슷하게 한 장에 들어가도록 줄였다 (2026-12-11, 한 장에 엄마처럼 약 750~800자)
+HAND_SIZE = {"p01": 0.77, "p02": 0.73}
 
 
 def hand_of(person: str) -> str:
@@ -505,7 +508,8 @@ def arrange(letter: Letter, paper: Paper, hand: Hand, seed: int) -> tuple[list[l
     width = PAGE[0] - paper.left - paper.right
     per_page = _per_page(paper)
     paragraphs = [part.strip() for part in re.split(r"\n+", letter.body) if part.strip()]
-    spot = _spot(letter.photo, paragraphs, paper, hand, seed) if letter.photo is not None else None
+    end = letter.photo is not None and paper.photo_at == "end"
+    spot = _spot(letter.photo, paragraphs, paper, hand, seed) if letter.photo is not None and not end else None
     narrow = spot.x - PHOTO_GAP - paper.left if spot else width
 
     def width_from(start: int) -> Callable[[int], float]:
@@ -532,6 +536,10 @@ def arrange(letter: Letter, paper: Paper, hand: Hand, seed: int) -> tuple[list[l
     for paragraph in paragraphs:
         for row in _wrap(paragraph, width, hand, indent, rng, budget, width_from(len(rows))):
             add(row)
+    if end:  # 글 다음 장 맨 위에 사진을 붙이고, 날짜와 서명은 그 사진 밑에 쓴다 (2026-12-11)
+        spot = _end_spot(letter.photo, paper, seed, len(rows))
+        while len(rows) < spot.page * per_page + spot.line + spot.lines:
+            rows.append(Row(kind="blank"))  # 남은 글 장의 빈 줄과 사진, 사진 밑 글이 차지하는 줄
     if paper.date_at == "end" and letter.date:
         add(Row(kind="blank"))
         below_photo()
@@ -578,6 +586,23 @@ def _spot(photo: Snapshot, paragraphs: list[str], paper: Paper, hand: Hand, seed
     page, line = divmod(first, per_page)
     line = max(0, min(line, per_page - photo_lines - caption_lines(len(caption))))
     return Spot(page=page, line=line, photo_lines=photo_lines, caption=caption, card=card, x=PAGE[0] - paper.right + PHOTO_OVERHANG - card.width)
+
+
+def _end_spot(photo: Snapshot, paper: Paper, seed: int, used: int) -> Spot:
+    """글 다음에 붙이는 사진 자리 (photo_at = "end"). 사진은 글 칸 폭을 가로로 채운다 (2026-12-10).
+
+    2026-12-11부터 글과 사진은 장을 나눈다: 글이 끝난 다음 장 맨 위에 사진을 붙이고, 날짜와 서명("1999년 12월 미정이가")은 사진 밑에 쓴다.
+    used는 글이 차지한 줄 수 (처음부터). 글이 없으면 첫 장에 붙인다.
+    """
+    width = PAGE[0] - paper.left - paper.right
+    per_page = _per_page(paper)
+    card = _card(photo.picture, width * PHOTO_END_SHARE, random.Random(seed + 99))
+    photo_lines = math.ceil((card.height + PHOTO_TOP + 2) / paper.line)
+    small = hand_for(paper.key, scale=CAPTION_SCALE * paper.hand_scale, hand=paper.hand)
+    text = photo.caption.strip()
+    caption = _wrap(text, card.width - CAPTION_X - 10, small, 0, random.Random(seed + 5), [0])[:2] if text else []
+    page, line = -(-used // per_page), 0  # 글이 끝난 장의 다음 장
+    return Spot(page=page, line=line, photo_lines=photo_lines, caption=caption, card=card, x=round(paper.left + (width - card.width) / 2))
 
 
 def _anchor(paragraphs: list[str], about: str) -> int:

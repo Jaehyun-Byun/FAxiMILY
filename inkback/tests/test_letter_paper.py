@@ -1,5 +1,6 @@
 # (2026-12-09) @Jaehyun-Byun 그 시절 편지지(letter_paper.py)가 해마다 맞는 편지지를 고르고, 편지지와 팩스 페이지를 정해진 크기로 그리고, 글이 길면 장을 늘리고, 같은 편지는 늘 같은 그림이 되는지 확인하는 테스트입니다. 동봉한 사진이 편지지 위 글 사이(사진 장면과 닮은 문단 옆)에 붙고, 그 옆 줄이 짧아지고, 팩스에도 같은 자리에 찍히는지도 봅니다.
 
+from dataclasses import replace
 from datetime import date
 
 import numpy as np
@@ -73,8 +74,8 @@ def per_page(paper: letter_paper.Paper) -> int:
 
 
 def test_photo_is_taped_beside_the_matching_paragraph():
-    """사진은 편지 뒤 따로 한 장이 아니라 편지지 위에 붙는다. 사진 장면(분식집)과 닮은 셋째 문단의 첫 줄 옆, 글 칸 오른쪽."""
-    paper = letter_paper.PAPERS["1990s"]
+    """사진은 편지 뒤 따로 한 장이 아니라 편지지 위에 붙는다. 사진 장면(분식집)과 닮은 셋째 문단의 첫 줄 옆, 글 칸 오른쪽 (photo_at = "side")."""
+    paper = replace(letter_paper.PAPERS["1990s"], photo_at="side")
     hand = letter_paper.hand_for(paper.key)
     _, spot = letter_paper.arrange(photo_letter(), paper, hand, seed=1)
     plain = letter_paper.layout(photo_letter(photo=None), paper, hand, seed=1)
@@ -86,8 +87,8 @@ def test_photo_is_taped_beside_the_matching_paragraph():
 
 @pytest.mark.parametrize("key", list(letter_paper.PAPERS))
 def test_lines_beside_the_photo_are_short_and_sign_goes_below(key):
-    """사진 옆 줄은 사진 왼쪽까지만 쓴다. 오른쪽 끝에 쓰는 날짜와 서명은 사진 밑으로 내려가고, 사진 밑 글과 한 줄 띄운다."""
-    paper = letter_paper.PAPERS[key]
+    """사진 옆 줄은 사진 왼쪽까지만 쓴다. 오른쪽 끝에 쓰는 날짜와 서명은 사진 밑으로 내려가고, 사진 밑 글과 한 줄 띄운다 (photo_at = "side")."""
+    paper = replace(letter_paper.PAPERS[key], photo_at="side")
     hand = letter_paper.hand_for(paper.key)
     pages, spot = letter_paper.arrange(photo_letter(date=letter_paper.date_text(date(1990, 10, 3), paper)), paper, hand, seed=1)
     narrow = spot.x - letter_paper.PHOTO_GAP - paper.left
@@ -99,8 +100,8 @@ def test_lines_beside_the_photo_are_short_and_sign_goes_below(key):
 
 
 def test_photo_never_crosses_a_page():
-    """사진을 붙일 문단이 장 끝 무렵에서 시작하면, 사진을 위로 올려 그 장 끝에 맞춘다 (두 장에 걸치지 않는다)."""
-    paper = letter_paper.PAPERS["1990s"]
+    """사진을 붙일 문단이 장 끝 무렵에서 시작하면, 사진을 위로 올려 그 장 끝에 맞춘다 (두 장에 걸치지 않는다, photo_at = "side")."""
+    paper = replace(letter_paper.PAPERS["1990s"], photo_at="side")
     hand = letter_paper.hand_for(paper.key)
     body = "\n".join(["오늘은 하루 종일 비가 와서 창밖만 보다가 네 편지를 다시 꺼내 읽었어."] * 10 + ["학교 앞 분식집에서 떡볶이를 먹었어.", "또 쓸게."])
     _, spot = letter_paper.arrange(photo_letter(body=body), paper, hand, seed=2)
@@ -111,8 +112,8 @@ def test_photo_never_crosses_a_page():
 
 
 def test_photo_on_paper_and_fax_without_extra_page():
-    """사진을 붙여도 짧은 편지는 한 장이다. 편지지에는 사진이 그대로, 팩스에는 같은 자리에 점으로 찍힌 사진이 있다."""
-    paper = letter_paper.PAPERS["1990s"]
+    """글 옆에 사진을 붙이면(photo_at = "side") 짧은 편지는 한 장이다. 편지지에는 사진이 그대로, 팩스에는 같은 자리에 점으로 찍힌 사진이 있다."""
+    paper = replace(letter_paper.PAPERS["1990s"], photo_at="side")
     letter = photo_letter()
     _, spot = letter_paper.arrange(letter, paper, letter_paper.hand_for(paper.key), seed=1)
     pages = letter_paper.render(letter, paper, seed=1)

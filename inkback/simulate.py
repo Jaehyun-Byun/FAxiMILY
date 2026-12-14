@@ -67,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="편지를 엔진에 넣고 답장을 편지 모양으로 보여 준다")
     parser.add_argument("letters", nargs="+", metavar="편지", help="시험 편지 id(s01), all, 또는 --family와 함께 직접 쓴 편지")
     parser.add_argument("--family", metavar="ID", help="직접 쓴 편지를 받을 가족 (예: p01). 편지 첫머리가 다른 부모를 부르면 그 부모가 답한다")
+    parser.add_argument("--known", type=int, default=0, metavar="N", help="이미 편지를 N번 주고받은 사이로 답한다 (묶음 기록 없이도, 2026-12-11)")
     parser.add_argument("--age", type=int, metavar="N", help="자녀 나이 (시험 편지의 나이 대신)")
     parser.add_argument("--photo", action="store_true", help="시험 편지의 본문 대신 같은 이름의 손글씨 사진을 넣는다 (1단계에서 Claude가 읽는다)")
     parser.add_argument("--read", action="store_true", help="1단계(편지 읽기)까지만: 읽은 글을 보여 주고 멈춘다")
@@ -159,7 +160,7 @@ def _jobs(args, settings: data_shapes.Settings) -> list[Job]:
         family = materials_loader.load_family(args.family)
         age = args.age or materials_loader.writer_age_on(date.today())  # 편지 쓰는 서윤의 오늘 나이 (어느 부모든 같다)
         _check_thread(args.thread, family.family_id)
-        request = data_shapes.Request(family_id=family.family_id, child_age=age, source="sim", settings=settings, thread=args.thread)
+        request = data_shapes.Request(family_id=family.family_id, child_age=age, source="sim", settings=settings, thread=args.thread, known=args.known)
         return [Job("직접 쓴 편지", partial(run_folder.create, request, family, letter_text=" ".join(args.letters)))]
 
     every = args.letters == ["all"]
@@ -182,7 +183,7 @@ def _jobs(args, settings: data_shapes.Settings) -> list[Job]:
                 f"({kinds} 파일. 아이폰의 HEIC 사진은 JPG로 바꿔 넣는다)"
             )
         make = partial(
-            materials_loader.start_run, letter, child_age=args.age, settings=settings, photo=photo, source="sim", thread=args.thread
+            materials_loader.start_run, letter, child_age=args.age, settings=settings, photo=photo, source="sim", thread=args.thread, known=args.known
         )
         label = f"{path.stem} [사진]" if photo else path.stem
         jobs.append(Job(label, make, photo=photo, answer=letter.text if photo else ""))

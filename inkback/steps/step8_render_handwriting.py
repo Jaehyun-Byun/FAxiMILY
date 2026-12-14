@@ -53,6 +53,8 @@ EXAMPLE = None  # 이미지 결과라 예시 텍스트가 없다
 
 
 
+PDF_FILE = "reply.pdf"  # 답장 PDF (2026-12-11)
+
 def run(run_dir: Path) -> Path:
     """INPUTS를 읽어 OUTPUT을 만들고 그 경로를 돌려준다."""
     family = run_folder.read(run_dir, "family.json")
@@ -97,11 +99,20 @@ def run(run_dir: Path) -> Path:
     if config.REPLY_COLOR != "color":  # 팩스가 흑백으로만 뽑으므로 답장 그림도 흑백으로 (2026-12-10)
         picture_out = picture_out.convert("L")
     picture_out.save(path, format="JPEG", quality=90)
+    save_pdf(pages, run_dir / PDF_FILE)  # 답장을 PDF로도 남긴다 (2026-12-11). 쪽마다 한 쪽씩
     if paper.sheet:  # 팩스도 다 그린(다듬은) 편지지에서 글씨만 남긴다
         fax = [letter_paper.fax_of(page, spot if spot is not None and spot.page == number else None, paper) for number, page in enumerate(pages)]
     else:
         fax = letter_paper.fax_pages(letter, paper, seed)
     fax_tiff.save_pages(run_dir, fax)
+    return path
+
+
+def save_pdf(pages: list[Image.Image], path: Path) -> Path:
+    """답장 쪽들을 PDF 한 파일로 쓴다 (2026-12-11). 흑백 설정이면 흑백으로, 쪽마다 한 쪽씩 들어간다."""
+    gray = config.REPLY_COLOR != "color"
+    images = [page.convert("L") if gray else page.convert("RGB") for page in pages]
+    images[0].save(path, format="PDF", save_all=True, append_images=images[1:], resolution=150.0)
     return path
 
 

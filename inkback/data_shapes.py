@@ -489,6 +489,8 @@ class Request(Shape):
     thread: str = Field(default="", pattern=THREAD_PATTERN)
     # 편지 끝에 자녀가 적은 날 ("2028년 3월 5일 서윤이가"). 있으면 자녀 나이(child_age)를 이 날로 센다 (2026-12-10, run_engine)
     written_on: date | None = None
+    # 이 묶음 기록 밖에서 이미 주고받은 편지 수 (2026-12-11). 0이면 묶음 기록대로. 3이면 기록이 없어도 세 번 주고받은 펜팔로 답한다 (지난 편지 내용은 모른다)
+    known: int = Field(default=0, ge=0, le=50)
 
 
 TalkKind = Literal["질문", "약속", "사실", "마음", "부탁"]

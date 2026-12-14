@@ -117,6 +117,14 @@ class AutoReplyLogEntry(BaseModel):
     file_id: str | None = None
 
 
+class SimulateFaxRequest(BaseModel):
+    content: str
+    family_id: str = "p01"
+    child_age: int = 27
+    sender_number: str = "042-350-4594"
+    thread: str = ""
+
+
 def resolve_reply_recipient(
     sender_number: str,
     solapi_settings: SolapiSettings,
@@ -246,6 +254,33 @@ class FaxAutoReplyWorker:
     def reset_baseline(self) -> None:
         with self._state_lock:
             self._baseline_ready = False
+
+    def cleanup_stale_processing(self) -> int:
+        """서버 재시작 등으로 실제 워커 스레드가 사라진 좀비 processing 레코드를 정리한다."""
+        cleaned = 0
+        with self._state_lock:
+            active_ids = set(self._live_jobs.keys())
+        for record in fax.list_auto_replies(limit=50):
+            if record.status == "processing" and record.provider_file_id not in active_ids:
+                fax.update_auto_reply(
+                    record.provider_file_id,
+                    status="failed",
+                    run_id=record.run_id,
+                    error_message="서버 재시작 또는 중단으로 처리가 종료되었습니다.",
+                )
+                cleaned += 1
+        return cleaned
+
+    def reset_display(self) -> dict[str, object]:
+        """시연 화면과 로그를 초기 대기 상태로 리셋한다 (SOLAPI 네트워크 호출 없이 즉시 동작)."""
+        cleaned = self.cleanup_stale_processing()
+        now = datetime.now(timezone.utc)
+        with self._state_lock:
+            self._last_error = ""
+            self._logs.clear()
+            self._session_started_at = now
+        self._emit("INFO", "system", "화면 리셋 완료 · 들어온 팩스 없음")
+        return {"reset": True, "cleaned_stale": cleaned, "session_started_at": now.isoformat()}
 
     def prepare_new_session(self) -> AutoReplyPollSummary:
         """기존 수신함을 기준선으로 정리하고 새 팩스 입력 대기 세션을 깔끔하게 시작한다."""
@@ -523,6 +558,137 @@ class FaxAutoReplyWorker:
                 pass
 
 
+    def start_simulated_fax(self, req: SimulateFaxRequest) -> dict[str, object]:
+        """실제 팩스기 없이 가상 손편지를 투입해 실제 Inkback 파이프라인을 실시간 실행한다 (SOLAPI 유료 발송만 생략)."""
+        content = req.content.strip()
+        if not content:
+            raise ValueError("편지 내용을 입력해 주세요.")
+
+        provider_file_id = f"SIM_{uuid.uuid4().hex[:10].upper()}"
+        now = datetime.now(timezone.utc)
+        incoming_event_id = fax.save_fax_event(
+            direction=fax.FaxDirection.incoming,
+            remote_number=req.sender_number or "042-350-4594",
+            text=f"가상 팩스 ({len(content)}자)",
+            event_status="received",
+            created_at=now,
+            provider_file_id=provider_file_id,
+        )
+        fax.claim_auto_reply(
+            provider_file_id,
+            status="processing",
+            incoming_event_id=incoming_event_id,
+        )
+        self._set_live_stage(provider_file_id, "receive", "가상 팩스 투입됨 · 처리 시작")
+        self._emit(
+            "INFO",
+            "receive",
+            f"가상 팩스 투입됨 (발신={req.sender_number}, {len(content)}자)",
+            file_id=provider_file_id,
+        )
+
+        thread = threading.Thread(
+            target=self._run_simulated_fax,
+            args=(provider_file_id, req),
+            name=f"sim-fax-{provider_file_id}",
+            daemon=True,
+        )
+        thread.start()
+        return {
+            "provider_file_id": provider_file_id,
+            "incoming_event_id": incoming_event_id,
+            "status": "processing",
+        }
+
+    def _run_simulated_fax(self, provider_file_id: str, req: SimulateFaxRequest) -> None:
+        progress_file = (
+            solapi_fax.RECEIVED_FAX_DIRECTORY / f".progress_{uuid.uuid4().hex[:12]}.json"
+        )
+        try:
+            self._set_live_stage(
+                provider_file_id,
+                "inkback",
+                "실제 Inkback 엔진 실행 중",
+                progress_file=progress_file,
+            )
+            self._emit(
+                "INFO",
+                "inkback",
+                f"실제 Inkback 파이프라인 시작 (기본={req.family_id}/{req.child_age}세)",
+                file_id=provider_file_id,
+            )
+            payload: dict[str, object] = {
+                "content": req.content.strip(),
+                "family_id": req.family_id,
+                "child_age": req.child_age,
+                "require_real_api": True,
+                "progress_file": str(progress_file),
+            }
+            if req.thread:
+                payload["thread"] = req.thread
+            generated = letter.run_inkback(payload)
+            if generated.get("fake"):
+                raise RuntimeError("가짜 모드로 생성되어 중단했습니다.")
+
+            now = datetime.now(timezone.utc)
+            letter_id = letter.save_generated_reply(generated["content"], now)
+            run_id = generated["run_id"]
+            self._set_live_stage(provider_file_id, "sending", f"보관함 #{letter_id} 저장 완료 · 가상 발송 마무리")
+            self._emit(
+                "INFO",
+                "archive",
+                f"답장 생성 완료 · 보관함 #{letter_id} 저장 (run_id={run_id})",
+                file_id=provider_file_id,
+            )
+            outgoing_event_id = fax.save_fax_event(
+                direction=fax.FaxDirection.outgoing,
+                remote_number=req.sender_number or "042-350-4594",
+                text=f"{run_id}_fax_out.tiff (가상 발송)",
+                event_status="simulated",
+                created_at=datetime.now(timezone.utc),
+                provider_message_id="SIMULATED",
+            )
+            fax.update_auto_reply(
+                provider_file_id,
+                status="sent",
+                recipient_number=req.sender_number or "042-350-4594",
+                run_id=run_id,
+                outgoing_event_id=outgoing_event_id,
+                error_message=None,
+            )
+            self._emit(
+                "INFO",
+                "send",
+                f"가상 팩스 시연 완료 (run_id={run_id}, SOLAPI 실발송 생략)",
+                file_id=provider_file_id,
+            )
+        except Exception as error:
+            failed_run_id: str | None = None
+            if progress_file.is_file():
+                try:
+                    failed_run_id = (
+                        str(json.loads(progress_file.read_text(encoding="utf-8")).get("run_id") or "")
+                        or None
+                    )
+                except (OSError, ValueError):
+                    failed_run_id = None
+            message = str(error)[:500]
+            fax.update_auto_reply(
+                provider_file_id,
+                status="failed",
+                run_id=failed_run_id,
+                error_message=message,
+            )
+            self._emit("ERROR", "error", f"가상 팩스 처리 실패: {message}", file_id=provider_file_id)
+        finally:
+            self._clear_live_stage(provider_file_id)
+            try:
+                if progress_file.is_file():
+                    progress_file.unlink()
+            except OSError:
+                pass
+
+
 worker = FaxAutoReplyWorker()
 
 
@@ -553,6 +719,27 @@ async def trigger_auto_reply_poll_once() -> AutoReplyPollSummary:
         raise HTTPException(status_code=502, detail=str(error)) from error
 
 
+def _read_json_safe(path: Path) -> dict[str, object] | None:
+    if not path.is_file():
+        return None
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+        return loaded if isinstance(loaded, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _resolve_run_asset(run_id: str, filename: str) -> Path | None:
+    if not run_id or Path(run_id).name != run_id or run_id in {".", ".."}:
+        return None
+    run_dir = (solapi_fax.INKBACK_RUNS_DIRECTORY / run_id).resolve()
+    runs_root = solapi_fax.INKBACK_RUNS_DIRECTORY.resolve()
+    asset_path = (run_dir / filename).resolve()
+    if run_dir.parent != runs_root or asset_path.parent != run_dir or not asset_path.is_file():
+        return None
+    return asset_path
+
+
 def _inspect_inkback_run(run_id: str | None) -> dict[str, object] | None:
     if not run_id or Path(run_id).name != run_id or run_id in {".", ".."}:
         return None
@@ -562,54 +749,235 @@ def _inspect_inkback_run(run_id: str | None) -> dict[str, object] | None:
         return None
 
     steps: list[dict[str, object]] = []
-    run_json = run_dir / "run.json"
-    if run_json.is_file():
-        try:
-            data = json.loads(run_json.read_text(encoding="utf-8"))
-            raw_steps = data.get("steps", {})
+    run_data = _read_json_safe(run_dir / "run.json")
+    if run_data:
+        raw_steps = run_data.get("steps")
+        if isinstance(raw_steps, dict):
             for key in sorted(raw_steps, key=lambda k: int(k) if str(k).isdigit() else 99):
                 entry = raw_steps[key]
+                if not isinstance(entry, dict):
+                    continue
                 calls = entry.get("calls") or []
                 tokens = sum(
                     int(c.get("input_tokens") or 0) + int(c.get("output_tokens") or 0)
                     for c in calls
+                    if isinstance(c, dict)
                 )
+                models = [
+                    str(c.get("model"))
+                    for c in calls
+                    if isinstance(c, dict) and c.get("model")
+                ]
                 steps.append(
                     {
                         "step": key,
                         "name": entry.get("name", ""),
                         "status": entry.get("status", ""),
                         "seconds": entry.get("seconds", 0),
+                        "at": entry.get("at", ""),
                         "stand_in": bool(entry.get("stand_in", False)),
                         "message": entry.get("message", ""),
                         "tokens": tokens,
+                        "models": models,
                     }
                 )
-        except (OSError, ValueError):
-            pass
 
+    request_data = _read_json_safe(run_dir / "request.json")
+    request_info = None
+    if request_data:
+        settings_raw = request_data.get("settings")
+        settings_dict = settings_raw if isinstance(settings_raw, dict) else {}
+        request_info = {
+            "family_id": str(request_data.get("family_id") or ""),
+            "child_age": request_data.get("child_age"),
+            "sent_on": request_data.get("sent_on"),
+            "written_on": request_data.get("written_on"),
+            "thread": str(request_data.get("thread") or ""),
+            "reply_prompt": str(settings_dict.get("reply_prompt") or ""),
+            "effort": str(settings_dict.get("effort") or ""),
+            "photo_mode": str(settings_dict.get("photo") or ""),
+            "fake": bool(settings_dict.get("fake", False)),
+        }
+
+    family_data = _read_json_safe(run_dir / "family.json")
+    family_info = None
+    if family_data:
+        birth_raw = str(family_data.get("parent_birth_date") or "")
+        birth_year = int(birth_raw[:4]) if len(birth_raw) >= 4 and birth_raw[:4].isdigit() else None
+        family_info = {
+            "family_id": str(family_data.get("family_id") or ""),
+            "parent_name": str(family_data.get("parent_name") or ""),
+            "relation": str(family_data.get("relation") or ""),
+            "child_name": str(family_data.get("child_name") or ""),
+            "parent_birth_year": birth_year,
+        }
+
+    letter_data = _read_json_safe(run_dir / "letter.json")
     ocr_text = ""
-    letter_json = run_dir / "letter.json"
-    if letter_json.is_file():
-        try:
-            ocr_text = str(json.loads(letter_json.read_text(encoding="utf-8")).get("text", ""))
-        except (OSError, ValueError):
-            pass
+    letter_info = None
+    if letter_data:
+        ocr_text = str(letter_data.get("text") or "")
+        non_empty_lines = [line.strip() for line in ocr_text.splitlines() if line.strip()]
+        salutation_line = non_empty_lines[0] if non_empty_lines else ""
+        unclear = letter_data.get("unclear")
+        letter_info = {
+            "method": str(letter_data.get("method") or "ocr"),
+            "unclear": unclear if isinstance(unclear, list) else [],
+            "salutation_line": salutation_line[:60],
+        }
 
+    persona_data = _read_json_safe(run_dir / "persona.json")
+    persona_info = None
+    if persona_data:
+        persona_info = {
+            "family_id": str(persona_data.get("family_id") or ""),
+            "child_name": str(persona_data.get("child_name") or ""),
+            "child_age": persona_data.get("child_age"),
+            "parent_age": persona_data.get("parent_age"),
+            "year": persona_data.get("year"),
+            "mode": str(persona_data.get("mode") or ""),
+            "as_of": persona_data.get("as_of"),
+            "moment": str(persona_data.get("moment") or ""),
+        }
+
+    memories_data = _read_json_safe(run_dir / "memories.json")
+    memories_info = None
+    if memories_data:
+        raw_top_k = memories_data.get("top_k")
+        top_k_list = []
+        if isinstance(raw_top_k, list):
+            for card in raw_top_k[:8]:
+                if not isinstance(card, dict):
+                    continue
+                top_k_list.append(
+                    {
+                        "id": str(card.get("id") or ""),
+                        "age": card.get("age"),
+                        "occurred_on": card.get("occurred_on"),
+                        "kind": str(card.get("kind") or ""),
+                        "event": str(card.get("event") or ""),
+                        "score": card.get("score"),
+                        "tags": card.get("tags") if isinstance(card.get("tags"), list) else [],
+                    }
+                )
+        raw_talk = memories_data.get("talk")
+        talk_list = []
+        if isinstance(raw_talk, list):
+            for item in raw_talk[:8]:
+                if not isinstance(item, dict):
+                    continue
+                talk_list.append(
+                    {
+                        "id": str(item.get("id") or ""),
+                        "n": item.get("n"),
+                        "who": str(item.get("who") or ""),
+                        "kind": str(item.get("kind") or ""),
+                        "text": str(item.get("text") or ""),
+                        "open": bool(item.get("open", False)),
+                        "score": item.get("score"),
+                    }
+                )
+        memories_info = {
+            "method": str(memories_data.get("method") or ""),
+            "talk_method": str(memories_data.get("talk_method") or ""),
+            "top_k": top_k_list,
+            "talk": talk_list,
+        }
+
+    reply_data = _read_json_safe(run_dir / "reply.json")
     reply_text = ""
-    reply_json = run_dir / "reply.json"
-    if reply_json.is_file():
-        try:
-            reply_text = str(json.loads(reply_json.read_text(encoding="utf-8")).get("body", ""))
-        except (OSError, ValueError):
-            pass
+    verification_info = None
+    if reply_data:
+        reply_text = str(reply_data.get("body") or "")
+        cited = reply_data.get("cited") if isinstance(reply_data.get("cited"), list) else []
+        raw_fixes = reply_data.get("fixes") if isinstance(reply_data.get("fixes"), list) else []
+        fixes_list = [
+            {
+                "before": str(f.get("before") or ""),
+                "after": str(f.get("after") or ""),
+                "why": str(f.get("why") or ""),
+            }
+            for f in raw_fixes
+            if isinstance(f, dict)
+        ]
+        removed = reply_data.get("removed") if isinstance(reply_data.get("removed"), list) else []
+        warnings = [str(w) for w in (reply_data.get("warnings") or [])] if isinstance(reply_data.get("warnings"), list) else []
+        verification_info = {
+            "cited": [str(c) for c in cited],
+            "fixes": fixes_list,
+            "removed_count": len(removed),
+            "warnings": warnings,
+            "passed_sources": not any("근거" in w or "넘기지 않은 카드" in w for w in warnings),
+            "passed_timeline": not any("시대에 없던 말" in w or "앞날" in w or "모르는 사람" in w for w in warnings),
+        }
+
+    photo_data = _read_json_safe(run_dir / "photo.json")
+    photo_info = None
+    if photo_data:
+        photo_info = {
+            "wanted": bool(photo_data.get("wanted", False)),
+            "caption": str(photo_data.get("caption") or ""),
+            "date_stamp": str(photo_data.get("date_stamp") or ""),
+            "made_by": str(photo_data.get("made_by") or ""),
+            "file": str(photo_data.get("file") or ""),
+        }
+
+    paper_data = _read_json_safe(run_dir / "paper.json")
+    paper_info = None
+    if paper_data:
+        paper_info = {
+            "paper": str(paper_data.get("paper") or ""),
+            "label": str(paper_data.get("label") or ""),
+            "who": str(paper_data.get("who") or ""),
+            "kept": bool(paper_data.get("kept", False)),
+        }
+
+    restyle_data = _read_json_safe(run_dir / "restyle.json")
+    restyle_info = None
+    if restyle_data:
+        restyle_info = {
+            "used": bool(restyle_data.get("used", False)),
+            "min_match": restyle_data.get("min_match"),
+            "pages": len(restyle_data.get("pages") or []) if isinstance(restyle_data.get("pages"), list) else 0,
+        }
+
+    talk_data = _read_json_safe(run_dir / "talk.json")
+    talk_info = None
+    if talk_data:
+        ex = talk_data.get("exchange") if isinstance(talk_data.get("exchange"), dict) else {}
+        cards = ex.get("cards") if isinstance(ex.get("cards"), list) else []
+        closed = talk_data.get("closed") if isinstance(talk_data.get("closed"), list) else []
+        talk_info = {
+            "thread": str(talk_data.get("thread") or ""),
+            "letter_no": ex.get("n"),
+            "cards_count": len(cards),
+            "closed_count": len(closed),
+            "in_db": bool(talk_data.get("in_db", False)),
+        }
+
+    total_seconds = round(sum(float(s.get("seconds") or 0) for s in steps), 2)
+    total_tokens = sum(int(s.get("tokens") or 0) for s in steps)
 
     return {
         "run_id": run_id,
         "steps": steps,
+        "total_seconds": total_seconds,
+        "total_tokens": total_tokens,
         "ocr_text": ocr_text,
         "reply_text": reply_text,
+        "request": request_info,
+        "family": family_info,
+        "letter": letter_info,
+        "persona": persona_info,
+        "memories": memories_info,
+        "verification": verification_info,
+        "photo": photo_info,
+        "paper": paper_info,
+        "restyle": restyle_info,
+        "talk": talk_info,
         "has_preview_jpg": (run_dir / "reply.jpg").is_file(),
+        "has_photo_jpg": (run_dir / "photo.jpg").is_file(),
+        "has_reply_pdf": (run_dir / "reply.pdf").is_file(),
         "has_fax_tiff": (run_dir / "fax_out.tiff").is_file(),
     }
 
@@ -691,14 +1059,39 @@ def get_monitor_data() -> dict[str, object]:
 
 @router.get("/runs/{run_id}/preview.jpg", response_class=FileResponse)
 def get_run_preview_image(run_id: str) -> FileResponse:
-    if not run_id or Path(run_id).name != run_id or run_id in {".", ".."}:
-        raise HTTPException(status_code=404, detail="미리보기 이미지를 찾지 못했습니다.")
-    run_dir = (solapi_fax.INKBACK_RUNS_DIRECTORY / run_id).resolve()
-    runs_root = solapi_fax.INKBACK_RUNS_DIRECTORY.resolve()
-    preview_path = (run_dir / "reply.jpg").resolve()
-    if run_dir.parent != runs_root or preview_path.parent != run_dir or not preview_path.is_file():
+    preview_path = _resolve_run_asset(run_id, "reply.jpg")
+    if preview_path is None:
         raise HTTPException(status_code=404, detail="미리보기 이미지를 찾지 못했습니다.")
     return FileResponse(preview_path, media_type="image/jpeg")
+
+
+@router.get("/runs/{run_id}/photo.jpg", response_class=FileResponse)
+def get_run_photo_image(run_id: str) -> FileResponse:
+    photo_path = _resolve_run_asset(run_id, "photo.jpg")
+    if photo_path is None:
+        raise HTTPException(status_code=404, detail="동봉 사진을 찾지 못했습니다.")
+    return FileResponse(photo_path, media_type="image/jpeg")
+
+
+@router.get("/runs/{run_id}/reply.pdf", response_class=FileResponse)
+def get_run_reply_pdf(run_id: str) -> FileResponse:
+    pdf_path = _resolve_run_asset(run_id, "reply.pdf")
+    if pdf_path is None:
+        raise HTTPException(status_code=404, detail="답장 PDF를 찾지 못했습니다.")
+    return FileResponse(pdf_path, media_type="application/pdf")
+
+
+@router.post("/simulate-fax")
+def simulate_incoming_fax(req: SimulateFaxRequest) -> dict[str, object]:
+    try:
+        return worker.start_simulated_fax(req)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.post("/reset-display")
+def reset_monitor_display() -> dict[str, object]:
+    return worker.reset_display()
 
 
 @router.post("/prepare-new", response_model=AutoReplyPollSummary)

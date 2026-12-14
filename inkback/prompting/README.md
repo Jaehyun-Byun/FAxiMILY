@@ -51,7 +51,7 @@ reply_v5.txt
   ├─ letter_style_prompting.txt   [편지글로 쓰는 법]    ← v4에서 더함
   ├─ empathy_v4_prompting.txt     [위로하는 법]         ← v3의 것을 친구 말투로
   ├─ photo_prompting.txt          [동봉할 사진]         ← v5에서 더함 (사진을 붙이는 답장에만)
-  └─ rules_v5_prompting.txt       [규칙] [출력 형식]    ← 600~800자, 카드 1~2장. 사진을 붙이면 사진 칸 두 줄
+  └─ rules_v5_prompting.txt       [규칙] [출력 형식]    ← 500~700자, 카드 1~2장. 사진을 붙이면 사진 칸 두 줄
         │
         ▼  4단계가 빈칸을 채운다
 out/runs/<실행>/prompt.txt        5단계가 Claude에게 보낸다

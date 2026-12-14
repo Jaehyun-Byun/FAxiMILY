@@ -3,424 +3,1611 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FAXAI 실팩스 자동 회신 전용 모니터</title>
+  <title>faximily · FAXAI 실팩스 자동 회신 전용 모니터</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --panel: #1e293b;
-      --panel-2: #152033;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --green: #22c55e;
-      --blue: #38bdf8;
-      --purple: #a855f7;
-      --yellow: #f59e0b;
-      --red: #f87171;
-      --gray: #64748b;
+      --bg: #141312;
+      --surface: rgba(38, 36, 34, 0.92);
+      --surface-solid: #262422;
+      --surface-inner: #1c1a19;
+      --surface-deep: #131211;
+      --border: rgba(255, 245, 238, 0.11);
+      --border-soft: rgba(255, 245, 238, 0.07);
+      --border-coral: rgba(217, 139, 120, 0.5);
+      --border-mint: rgba(132, 189, 163, 0.5);
+      --text: #f5f1ee;
+      --text-soft: #d7cfc9;
+      --muted: #9b928c;
+      --dim: #6c645f;
+      --coral: #d98b78;
+      --coral-bright: #eba593;
+      --coral-bg: rgba(217, 139, 120, 0.13);
+      --mint: #84bda3;
+      --mint-bright: #a3d8c0;
+      --mint-bg: rgba(132, 189, 163, 0.14);
+      --danger: #e0726c;
+      --danger-bg: rgba(224, 114, 108, 0.14);
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      --sans: "Pretendard", "SUIT", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      font-family: "Pretendard", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
-      background: var(--bg);
+      min-height: 100vh;
+      font-family: var(--sans);
       color: var(--text);
-      line-height: 1.5;
-    }
-    header {
-      padding: 18px 24px;
-      border-bottom: 1px solid var(--border);
-      background: #0b1220;
+      background:
+        radial-gradient(880px 540px at 14% 0%, rgba(217, 139, 120, 0.1), transparent 62%),
+        radial-gradient(760px 520px at 88% 100%, rgba(132, 189, 163, 0.07), transparent 60%),
+        var(--bg);
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Minimal Top Bar */
+    header {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 22px 24px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .wordmark {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+    .wordmark .xi { color: var(--coral); }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--dim);
+    }
+    .dot.on {
+      background: var(--mint);
+      box-shadow: 0 0 0 4px rgba(132, 189, 163, 0.22);
+      animation: breathe 2s ease-in-out infinite;
+    }
+    .dot.busy {
+      background: var(--coral-bright);
+      box-shadow: 0 0 0 4px rgba(217, 139, 120, 0.28);
+      animation: breathe 1.2s ease-in-out infinite;
+    }
+
+    @keyframes breathe {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.86); }
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    textarea.sim-input {
+      width: 100%;
+      min-height: 220px;
+      background: var(--surface-deep);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      font-family: var(--sans);
+      font-size: 13.5px;
+      line-height: 1.6;
+      resize: vertical;
+      outline: none;
+    }
+    textarea.sim-input:focus { border-color: var(--border-coral); }
+
+    button {
+      font-family: inherit;
+      background: var(--surface-inner);
+      color: var(--text-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.1s;
+    }
+    button:hover { background: #2c2926; color: var(--text); border-color: rgba(255,245,238,0.22); }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    button.coral {
+      background: var(--coral-bg);
+      border-color: var(--border-coral);
+      color: var(--coral-bright);
+    }
+    button.coral:hover { background: rgba(217, 139, 120, 0.22); }
+
+    button.mint {
+      background: var(--mint-bg);
+      border-color: var(--border-mint);
+      color: var(--mint-bright);
+    }
+    button.mint:hover { background: rgba(132, 189, 163, 0.22); }
+
+    button.ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--muted);
+    }
+    button.ghost:hover { background: var(--surface-inner); color: var(--text); border-color: var(--border-soft); }
+
+    /* Center Stage Container */
+    .stage-wrap {
+      flex: 1;
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 24px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+    }
+
+    /* 4-Step Minimal Navigation Rail */
+    .step-rail {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 720px) {
+      .step-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .rail-btn {
+      position: relative;
+      text-align: left;
+      padding: 13px 16px;
+      border-radius: 14px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: all 0.25s ease;
+    }
+
+    .rail-btn:hover {
+      background: #242220;
+      border-color: var(--border);
+    }
+
+    .rail-btn.active {
+      background: var(--surface-solid);
+      border-color: var(--border-coral);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+    }
+
+    .rail-btn.done .rail-num {
+      background: var(--mint-bg);
+      border-color: var(--border-mint);
+      color: var(--mint-bright);
+    }
+
+    .rail-btn.running .rail-num {
+      background: var(--coral-bg);
+      border-color: var(--coral);
+      color: var(--coral-bright);
+      animation: breathe 1.3s infinite;
+    }
+
+    .rail-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      flex: 0 0 auto;
+    }
+
+    .rail-text { min-width: 0; }
+    .rail-title {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .rail-sub {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Main Slide Card (FAxiMILY aesthetic) */
+    .slide-card {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px 34px 36px;
+      min-height: 490px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(18px);
+    }
+
+    .slide-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .slide-head-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .slide-logo {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+    }
+    .slide-logo .xi { color: var(--coral); }
+
+    .slide-sep {
+      width: 1px;
+      height: 20px;
+      background: var(--border);
+    }
+
+    .slide-heading {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .slide-counter {
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-soft);
+      letter-spacing: 0.06em;
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 24px 0 10px;
+      animation: fadeSlide 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Bottom Progress Line (Signature of all 3 slides) */
+    .slide-progress {
+      position: absolute;
+      left: 34px;
+      right: 34px;
+      bottom: 18px;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 245, 238, 0.1);
+      overflow: hidden;
+    }
+
+    .slide-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--coral), var(--coral-bright));
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .slide-progress-fill.complete {
+      background: linear-gradient(90deg, var(--coral), var(--mint));
+    }
+
+    /* ============ WAITING / IDLE VIEW ============ */
+    .waiting-stage {
+      text-align: center;
+      padding: 28px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .fax-beacon {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .beacon-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      border: 1.5px solid var(--coral);
+      opacity: 0;
+      animation: ripple 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    }
+    .beacon-ring:nth-child(2) { animation-delay: 0.9s; }
+    .beacon-ring:nth-child(3) { animation-delay: 1.8s; }
+
+    @keyframes ripple {
+      0% { transform: scale(0.55); opacity: 0.7; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+
+    .beacon-core {
+      position: relative;
+      z-index: 2;
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-coral);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+    }
+
+    .waiting-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .waiting-sub {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+      max-width: 480px;
+      line-height: 1.65;
+    }
+
+    .dial-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 20px;
+      border-radius: 14px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text);
+    }
+    .dial-pill span.tag {
+      font-family: var(--sans);
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      color: var(--coral-bright);
+      background: var(--coral-bg);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    /* ============ STAGE 01: FAX IN & VLM ============ */
+    .flow-track {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 22px;
+      border-radius: 16px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      margin-bottom: 20px;
+    }
+
+    .flow-node {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .flow-node.coral { color: var(--coral-bright); }
+
+    .flow-wire {
+      position: relative;
+      flex: 1;
+      height: 2px;
+      background: rgba(255, 245, 238, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .flow-wire::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -40%;
+      width: 40%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, var(--coral-bright), transparent);
+      animation: wireFlow 2s linear infinite;
+    }
+
+    @keyframes wireFlow {
+      from { left: -40%; }
+      to { left: 100%; }
+    }
+
+    .server-box {
+      position: relative;
+      border: 1.5px dashed var(--border-coral);
+      border-radius: 18px;
+      padding: 24px 24px 20px;
+      background: rgba(217, 139, 120, 0.03);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    @media (max-width: 720px) {
+      .server-box { grid-template-columns: 1fr; }
+    }
+
+    .server-box-label {
+      position: absolute;
+      top: -11px;
+      left: 20px;
+      background: var(--surface-solid);
+      padding: 0 10px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--coral-bright);
+      letter-spacing: 0.02em;
+    }
+
+    .proc-card {
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .proc-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .proc-card-head .hl { color: var(--coral-bright); }
+
+    .proc-visual {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 12px 0;
+    }
+
+    .doc-tilt {
+      width: 58px;
+      height: 36px;
+      border-radius: 6px;
+      background: var(--text);
+      color: #1c1a19;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 12px;
+      transform: rotate(180deg);
+      animation: floatDoc 3s ease-in-out infinite;
+    }
+
+    .doc-upright {
+      width: 48px;
+      height: 60px;
+      border-radius: 6px;
+      background: var(--text);
+      color: #1c1a19;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 12px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    }
+
+    @keyframes floatDoc {
+      0%, 100% { transform: rotate(180deg) translateY(0); }
+      50% { transform: rotate(174deg) translateY(-3px); }
+    }
+
+    .hand-script {
+      font-family: Georgia, serif;
+      font-style: italic;
+      font-size: 24px;
+      color: var(--text-soft);
+    }
+
+    .typed-script {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .arrow-coral {
+      color: var(--coral-bright);
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .ocr-snippet {
+      font-size: 13px;
+      color: var(--text-soft);
+      background: var(--surface-deep);
+      border-radius: 10px;
+      padding: 10px 12px;
+      line-height: 1.55;
+      max-height: 76px;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+    }
+
+    .salutation-bar {
+      margin-top: 20px;
+      padding: 16px 22px;
+      border-radius: 16px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .sal-col span { display: block; font-size: 11.5px; color: var(--muted); }
+    .sal-col strong { display: block; font-size: 18px; font-weight: 700; margin-top: 2px; }
+    .sal-col.right { text-align: right; }
+    .sal-col.right strong { color: var(--coral-bright); }
+
+    /* ============ STAGE 02: PERSONA & CUTOFF ============ */
+    .cutoff-hero {
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 26px 28px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 36px;
+      align-items: center;
+    }
+
+    @media (max-width: 760px) {
+      .cutoff-hero { grid-template-columns: 1fr; gap: 24px; }
+    }
+
+    .age-hero {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .age-num-box { text-align: center; }
+    .age-num-box span { display: block; font-size: 13px; color: var(--muted); font-weight: 600; }
+    .age-num-box strong {
+      display: block;
+      font-size: 46px;
+      font-weight: 800;
+      line-height: 1.05;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .age-num-box.parent span { color: var(--coral); }
+    .age-num-box.parent strong { color: var(--coral-bright); }
+
+    .tl-wrap {
+      position: relative;
+      padding: 32px 8px 6px;
+    }
+
+    .tl-badge {
+      position: absolute;
+      top: 0;
+      left: 64%;
+      transform: translateX(-50%);
+      padding: 4px 12px;
+      border-radius: 8px;
+      background: #2f2623;
+      border: 1px solid var(--border-coral);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--coral-bright);
+      white-space: nowrap;
+    }
+
+    .tl-caption-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .tl-caption-row .avail { color: var(--coral-bright); }
+    .tl-caption-row .excl { color: var(--dim); }
+
+    .tl-line {
+      position: relative;
+      height: 24px;
+      display: flex;
       align-items: center;
       justify-content: space-between;
     }
-    .title-group h1 {
-      margin: 0;
-      font-size: 20px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
+
+    .tl-line::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 2px;
+      background: rgba(255, 245, 238, 0.12);
     }
-    .title-group p {
-      margin: 4px 0 0;
-      color: var(--muted);
-      font-size: 13px;
+
+    .tl-line::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      width: 64%;
+      top: 50%;
+      height: 2px;
+      background: linear-gradient(90deg, var(--coral), var(--coral-bright));
+      animation: growLine 0.9s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .dot {
+
+    @keyframes growLine {
+      from { width: 0; }
+      to { width: 64%; }
+    }
+
+    .tl-dot {
+      position: relative;
+      z-index: 2;
       width: 10px;
       height: 10px;
       border-radius: 999px;
-      display: inline-block;
-      background: var(--gray);
+      background: var(--coral);
     }
-    .dot.on {
-      background: var(--green);
-      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.22);
-      animation: pulse 1.6s infinite;
+
+    .tl-dot.now {
+      width: 14px;
+      height: 14px;
+      background: var(--coral-bright);
+      box-shadow: 0 0 0 6px rgba(217, 139, 120, 0.25);
+      animation: breathe 1.8s infinite;
     }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.92); }
+
+    .tl-dot.locked {
+      background: var(--surface-inner);
+      border: 2px solid var(--dim);
     }
-    .controls {
+
+    .tl-years {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .tl-years .now-yr { color: var(--coral-bright); font-weight: 700; }
+
+    .moment-card {
+      margin-top: 18px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      border-left: 3px solid var(--coral);
+      border-radius: 14px;
+      padding: 18px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .moment-card .m-label { font-size: 11.5px; color: var(--coral); font-weight: 700; margin-bottom: 4px; }
+    .moment-card .m-text { font-size: 16px; font-weight: 600; color: var(--text); }
+
+    .tag-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tag-pill {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-deep);
+      border: 1px solid var(--border-soft);
+      color: var(--text-soft);
+    }
+    .tag-pill.coral { color: var(--coral-bright); border-color: rgba(217,139,120,0.35); background: var(--coral-bg); }
+    .tag-pill.mint { color: var(--mint-bright); border-color: rgba(132,189,163,0.35); background: var(--mint-bg); }
+
+    /* ============ STAGE 03: RAG ORBIT & VERIFICATION ============ */
+    .rag-stage {
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 22px 26px;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 24px;
+      align-items: center;
+    }
+
+    @media (max-width: 760px) {
+      .rag-stage { grid-template-columns: 1fr; }
+    }
+
+    .radar-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .radar-label {
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--coral-bright);
+    }
+
+    .spin-slow {
+      transform-origin: 110px 90px;
+      animation: spinOrbit 26s linear infinite;
+    }
+
+    @keyframes spinOrbit {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .mem-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mem-card {
+      background: var(--surface-deep);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 12px 15px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .mem-card.parent { border-left: 3px solid var(--coral); }
+    .mem-card.shared { border-left: 3px solid var(--mint); }
+
+    .mem-code {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--coral-bright);
+      flex: 0 0 auto;
+      padding-top: 1px;
+    }
+    .mem-card.shared .mem-code { color: var(--mint-bright); }
+
+    .mem-desc {
+      font-size: 13.5px;
+      color: var(--text-soft);
+      line-height: 1.45;
+      flex: 1;
+    }
+
+    .mem-badge {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--coral-bg);
+      color: var(--coral-bright);
+      flex: 0 0 auto;
+    }
+    .mem-card.shared .mem-badge { background: var(--mint-bg); color: var(--mint-bright); }
+
+    .verify-bar {
+      margin-top: 16px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 16px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .v-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .v-title { font-size: 13.5px; font-weight: 700; color: var(--text); }
+
+    .v-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-soft);
+    }
+
+    .v-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 1.5px solid var(--mint);
+      color: var(--mint-bright);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .v-revise {
+      color: var(--coral-bright);
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+
+    .print-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 16px;
+      border-radius: 11px;
+      background: var(--mint-bg);
+      border: 1px solid var(--border-mint);
+      color: var(--mint-bright);
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+    .print-chip.waiting {
+      background: var(--surface-deep);
+      border-color: var(--border);
+      color: var(--muted);
+    }
+
+    /* ============ STAGE 04: PHOTO, HANDWRITING & DISPATCH ============ */
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 22px;
+      align-items: center;
+    }
+
+    @media (max-width: 760px) {
+      .result-grid { grid-template-columns: 1fr; }
+    }
+
+    .polaroid-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .film-card {
+      width: 260px;
+      background: #efeae4;
+      padding: 10px 10px 16px;
+      border-radius: 6px;
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.5);
+      transform: rotate(-1.5deg);
+      transition: transform 0.3s ease;
+    }
+    .film-card:hover { transform: rotate(0deg) scale(1.02); }
+
+    .film-card img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 3 / 2;
+      object-fit: cover;
+      border-radius: 3px;
+      background: #2b2826;
+    }
+
+    .film-placeholder {
+      width: 100%;
+      aspect-ratio: 3 / 2;
+      border-radius: 3px;
+      background: linear-gradient(135deg, #3c342f, #262220);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--coral-bright);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .film-caption {
+      margin-top: 9px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #352f2b;
+      line-height: 1.4;
+    }
+
+    .film-date {
+      margin-top: 4px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: #c85c32;
+    }
+
+    .dispatch-panel {
+      background: var(--surface-inner);
+      border: 1px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .dispatch-status {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .dispatch-title { font-size: 18px; font-weight: 700; }
+
+    .reply-excerpt {
+      font-size: 13.5px;
+      color: var(--text-soft);
+      background: var(--surface-deep);
+      border-radius: 12px;
+      padding: 14px 16px;
+      line-height: 1.65;
+      max-height: 165px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+
+    .link-row {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      align-items: center;
     }
-    button {
-      background: #2563eb;
-      color: #fff;
-      border: 0;
-      border-radius: 8px;
-      padding: 8px 13px;
-      font-size: 13px;
+
+    .link-row a {
+      text-decoration: none;
+      font-size: 12.5px;
       font-weight: 600;
-      cursor: pointer;
-    }
-    button:hover { filter: brightness(1.08); }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.secondary { background: #334155; }
-    button.primary-green { background: #16a34a; }
-    button.danger { background: #dc2626; }
-    button.small { padding: 5px 10px; font-size: 12px; }
-    label.toggle {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 13px;
-      color: var(--muted);
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 10px;
-      cursor: pointer;
-    }
-    .status-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 10px;
-      padding: 14px 24px 0;
-    }
-    .stat {
-      background: var(--panel);
-      border: 1px solid var(--border);
+      padding: 8px 13px;
       border-radius: 10px;
-      padding: 10px 14px;
+      background: var(--coral-bg);
+      border: 1px solid var(--border-coral);
+      color: var(--coral-bright);
     }
-    .stat span { display: block; font-size: 11px; color: var(--muted); }
-    .stat strong { display: block; font-size: 15px; margin-top: 2px; }
-    .error-banner {
-      margin: 12px 24px 0;
-      padding: 12px 16px;
-      border-radius: 10px;
-      background: rgba(248, 113, 113, 0.14);
-      border: 1px solid rgba(248, 113, 113, 0.45);
-      color: #fecaca;
+    .link-row a.mint {
+      background: var(--mint-bg);
+      border-color: var(--border-mint);
+      color: var(--mint-bright);
+    }
+
+    .err-banner {
+      margin-top: 12px;
+      padding: 11px 15px;
+      border-radius: 12px;
+      background: var(--danger-bg);
+      border: 1px solid rgba(224, 114, 108, 0.45);
+      color: #f7b0ab;
       font-size: 13px;
+    }
+
+    /* Slide-out Drawer for Admin & Logs (Hidden by default for clean demo!) */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+      z-index: 40;
       display: none;
     }
-    main {
+    .drawer-backdrop.open { display: block; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(440px, 92vw);
+      background: #1a1918;
+      border-left: 1px solid var(--border);
+      z-index: 50;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .drawer-head h3 { margin: 0; font-size: 15px; }
+
+    .kv-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.95fr);
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .kv {
+      background: var(--surface-deep);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 9px 12px;
+    }
+    .kv span { display: block; font-size: 11px; color: var(--muted); }
+    .kv strong { display: block; font-size: 13px; margin-top: 2px; }
+
+    .drawer-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .log-box {
+      flex: 1;
+      background: var(--surface-deep);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 10px 12px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .log-line {
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border-soft);
+      color: var(--text-soft);
+      display: flex;
+      gap: 8px;
+    }
+    .log-line .t { color: var(--dim); flex: 0 0 auto; }
+    .log-line .s { color: var(--coral-bright); font-weight: 700; flex: 0 0 auto; }
+
+    /* Modal for Full Handwriting Preview */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(10, 9, 9, 0.82);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-inner {
+      max-width: 780px;
+      max-height: 90vh;
+      overflow: auto;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+    }
+    .modal-inner img { width: 100%; border-radius: 10px; display: block; background: #fff; }
+
+    /* ============ DETAILED DEBUG PANEL (BELOW SLIDE) ============ */
+    .debug-dock {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.32);
+    }
+
+    .debug-head {
+      padding: 14px 22px;
+      background: var(--surface-inner);
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .debug-head-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .debug-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-soft);
+      letter-spacing: 0.01em;
+    }
+
+    .debug-pill {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-deep);
+      border: 1px solid var(--border-soft);
+      color: var(--muted);
+    }
+    .debug-pill.coral { color: var(--coral-bright); border-color: rgba(217,139,120,0.4); background: var(--coral-bg); }
+    .debug-pill.mint { color: var(--mint-bright); border-color: rgba(132,189,163,0.4); background: var(--mint-bg); }
+    .debug-pill.danger { color: #f6aaa5; border-color: rgba(224,114,108,0.45); background: var(--danger-bg); }
+
+    .debug-body {
+      padding: 18px 22px 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
       gap: 18px;
-      padding: 16px 24px 32px;
     }
-    @media (max-width: 1024px) {
-      main { grid-template-columns: 1fr; }
+    .debug-dock.collapsed .debug-body { display: none; }
+
+    @media (max-width: 860px) {
+      .debug-body { grid-template-columns: 1fr; }
     }
-    .section-title {
-      font-size: 14px;
+
+    .debug-col-title {
+      font-size: 11.5px;
       font-weight: 700;
       color: var(--muted);
+      letter-spacing: 0.03em;
       margin: 0 0 10px;
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    .cards { display: flex; flex-direction: column; gap: 14px; }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px 18px;
-    }
-    .card.is-processing {
-      border-color: rgba(56, 189, 248, 0.65);
-      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.2);
-    }
-    .card-head {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-    .card-title { font-size: 15px; font-weight: 700; }
-    .badge {
-      display: inline-block;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .badge.sent { background: rgba(34, 197, 94, 0.18); color: #86efac; }
-    .badge.processing { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
-    .badge.failed { background: rgba(248, 113, 113, 0.2); color: #fca5a5; }
-    .badge.skipped_existing { background: rgba(100, 116, 139, 0.25); color: #cbd5e1; }
 
-    /* 직관적인 7단계 수평 진행 바 */
-    .pipeline {
-      display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
+    .step-table {
+      display: flex;
+      flex-direction: column;
       gap: 6px;
-      margin: 12px 0;
     }
-    @media (max-width: 720px) {
-      .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    .stage-box {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
+
+    .st-row {
+      display: grid;
+      grid-template-columns: 32px 96px 56px 1fr 72px;
+      gap: 8px;
+      align-items: center;
+      padding: 7px 10px;
       border-radius: 10px;
-      padding: 8px 6px;
-      text-align: center;
-      position: relative;
+      background: var(--surface-deep);
+      border: 1px solid var(--border-soft);
+      font-size: 12px;
     }
-    .stage-box .icon {
-      display: block;
-      font-size: 15px;
-      font-weight: 800;
-      margin-bottom: 3px;
-      color: var(--gray);
-    }
-    .stage-box .name {
-      display: block;
+
+    .st-row.running { border-color: var(--border-coral); background: rgba(217,139,120,0.08); }
+    .st-row.done { border-color: rgba(132,189,163,0.22); }
+    .st-row.error { border-color: rgba(224,114,108,0.5); background: var(--danger-bg); }
+
+    .st-num { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--dim); }
+    .st-row.done .st-num { color: var(--mint-bright); }
+    .st-row.running .st-num { color: var(--coral-bright); }
+    .st-row.error .st-num { color: #f6aaa5; }
+
+    .st-name { font-weight: 600; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .st-sec {
+      font-family: var(--mono);
       font-size: 11.5px;
       font-weight: 700;
+      color: var(--coral-bright);
+      text-align: right;
+    }
+    .st-row.done .st-sec { color: var(--mint-bright); }
+
+    .st-detail {
+      font-family: var(--mono);
+      font-size: 11px;
       color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .stage-box .sub {
-      display: block;
-      font-size: 10.5px;
-      color: var(--gray);
-      margin-top: 2px;
-    }
-    .stage-box.done {
-      border-color: rgba(34, 197, 94, 0.45);
-      background: rgba(34, 197, 94, 0.08);
-    }
-    .stage-box.done .icon { color: var(--green); }
-    .stage-box.done .name { color: #dcfce7; }
-    .stage-box.done .sub { color: #86efac; }
 
-    .stage-box.active {
-      border-color: var(--blue);
-      background: rgba(56, 189, 248, 0.14);
-      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+    .st-time {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--dim);
+      text-align: right;
     }
-    .stage-box.active .icon {
-      color: var(--blue);
-      animation: pulse 1.2s infinite;
-    }
-    .stage-box.active .name { color: #e0f2fe; }
-    .stage-box.active .sub { color: #7dd3fc; }
 
-    .stage-box.failed {
-      border-color: rgba(248, 113, 113, 0.65);
-      background: rgba(248, 113, 113, 0.12);
-    }
-    .stage-box.failed .icon { color: var(--red); }
-    .stage-box.failed .name { color: #fee2e2; }
-    .stage-box.failed .sub { color: #fca5a5; }
-
-    .now-line {
-      font-size: 13px;
-      font-weight: 600;
-      color: #bae6fd;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      border-radius: 8px;
-      padding: 8px 12px;
-      margin-bottom: 10px;
-    }
-    .now-line.done {
-      color: #bbf7d0;
-      background: rgba(34, 197, 94, 0.1);
-      border-color: rgba(34, 197, 94, 0.3);
-    }
-    .meta {
-      font-size: 12px;
+    .debug-meta {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--surface-deep);
+      border: 1px solid var(--border-soft);
+      font-family: var(--mono);
+      font-size: 11px;
       color: var(--muted);
       display: flex;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 10px;
     }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-    .actions a {
-      color: #93c5fd;
-      text-decoration: none;
-      font-size: 12px;
-      font-weight: 600;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      padding: 5px 10px;
-      border-radius: 8px;
-    }
-    .actions a:hover { background: rgba(56, 189, 248, 0.2); }
-    .err-box {
-      background: rgba(248, 113, 113, 0.12);
-      border: 1px solid rgba(248, 113, 113, 0.38);
-      color: #fecaca;
-      border-radius: 8px;
-      padding: 9px 12px;
-      font-size: 12.5px;
-      white-space: pre-wrap;
-      word-break: break-word;
-      margin: 8px 0;
-    }
-    details {
-      margin-top: 8px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 11px;
-      font-size: 13px;
-    }
-    details summary { cursor: pointer; color: #cbd5e1; font-weight: 600; font-size: 12.5px; }
-    pre.text-box {
-      margin: 8px 0 0;
-      white-space: pre-wrap;
-      word-break: break-word;
-      font-family: inherit;
-      font-size: 13px;
-      color: #f8fafc;
-    }
-    img.preview {
-      margin-top: 8px;
-      max-width: 100%;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-    }
-    .log-console {
-      background: #090e1a;
-      border: 1px solid var(--border);
+
+    .debug-logs {
+      background: var(--surface-deep);
+      border: 1px solid var(--border-soft);
       border-radius: 12px;
-      padding: 12px;
-      font-family: Consolas, "Cascadia Code", monospace;
-      font-size: 12px;
-      max-height: 78vh;
+      padding: 10px 12px;
+      max-height: 360px;
       overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 11.5px;
     }
-    .log-row {
-      padding: 6px 4px;
-      border-bottom: 1px solid rgba(51, 65, 85, 0.45);
+
+    .dlog-row {
+      padding: 6px 2px;
+      border-bottom: 1px solid var(--border-soft);
       display: flex;
       gap: 8px;
       align-items: baseline;
     }
-    .log-time { color: var(--gray); flex: 0 0 auto; }
-    .log-stage {
+    .dlog-row:last-child { border-bottom: 0; }
+    .dlog-time { color: var(--dim); flex: 0 0 auto; }
+    .dlog-stage {
       flex: 0 0 auto;
-      padding: 2px 7px;
-      border-radius: 5px;
-      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10.5px;
       font-weight: 700;
-      background: #1e293b;
-      color: #93c5fd;
+      background: #2b2826;
+      color: var(--text-soft);
     }
-    .log-stage.error { background: rgba(248, 113, 113, 0.2); color: #fca5a5; }
-    .log-stage.send { background: rgba(34, 197, 94, 0.2); color: #86efac; }
-    .log-stage.archive { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
-    .log-stage.inkback { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; }
-    .log-stage.receive, .log-stage.download { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
-    .log-stage.poll { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
-    .log-msg { word-break: break-word; flex: 1; }
-    .empty {
-      background: var(--panel);
-      border: 1px dashed var(--border);
-      border-radius: 12px;
-      padding: 28px;
-      text-align: center;
-      color: var(--muted);
-      font-size: 13px;
-    }
+    .dlog-stage.error { background: var(--danger-bg); color: #f6aaa5; }
+    .dlog-stage.inkback { background: var(--coral-bg); color: var(--coral-bright); }
+    .dlog-stage.send, .dlog-stage.archive { background: var(--mint-bg); color: var(--mint-bright); }
+    .dlog-msg { color: var(--text-soft); word-break: break-word; flex: 1; }
   </style>
 </head>
 <body>
   <header>
-    <div class="title-group">
-      <h1><span id="liveDot" class="dot"></span> FAXAI 실팩스 자동 회신 전용 모니터</h1>
-      <p>팩스 들어감 → 워커 인식 → 글자 전사 → 기억·프롬프트 → 답장 생성 → 보관함 저장 → 팩스 발송</p>
+    <div class="brand">
+      <div class="wordmark">fa<span class="xi">xi</span>mily</div>
+      <div class="live-pill">
+        <span id="liveDot" class="dot"></span>
+        <span id="liveLabel">연결 중...</span>
+      </div>
     </div>
-    <div class="controls">
-      <button id="prepareNewBtn" type="button" class="primary-green">새 팩스 다시 넣기</button>
-      <button id="pollBtn" type="button">지금 조회</button>
-      <button id="toggleWorkerBtn" type="button" class="secondary">워커 중지</button>
-      <label class="toggle"><input id="autoRefresh" type="checkbox" checked /> 3초 자동 갱신</label>
-      <label class="toggle"><input id="hideSkipped" type="checkbox" checked /> 기존 팩스 숨기기</label>
+    <div class="top-actions">
+      <button id="resetBtn" type="button">리셋</button>
+      <button id="simFaxBtn" type="button" class="coral">가상 팩스 넣기</button>
+      <button id="demoBtn" type="button" class="ghost">UI 미리보기</button>
+      <button id="prepareNewBtn" type="button" class="ghost">새 팩스 대기</button>
+      <button id="pollBtn" type="button" class="mint">지금 조회</button>
+      <button id="openDrawerBtn" type="button" class="ghost">관리 · 로그</button>
     </div>
   </header>
 
-  <section class="status-strip">
-    <div class="stat"><span>자동 워커</span><strong id="stRunning">-</strong></div>
-    <div class="stat"><span>회신 팩스번호</span><strong id="stRecipient">-</strong></div>
-    <div class="stat"><span>가족 / 자녀 나이</span><strong id="stFamily">-</strong></div>
-    <div class="stat"><span>폴링 주기</span><strong id="stInterval">-</strong></div>
-    <div class="stat"><span>마지막 조회</span><strong id="stLastPoll">-</strong></div>
-  </section>
+  <main class="stage-wrap">
+    <!-- 4-Step Minimal Navigation Rail -->
+    <nav class="step-rail" id="stepRail">
+      <button type="button" class="rail-btn active" data-stage="1">
+        <span class="rail-num">01</span>
+        <span class="rail-text">
+          <span class="rail-title">팩스 수신 · 전사</span>
+          <span class="rail-sub" id="railSub1">Fax 보정 · VLM OCR</span>
+        </span>
+      </button>
+      <button type="button" class="rail-btn" data-stage="2">
+        <span class="rail-num">02</span>
+        <span class="rail-text">
+          <span class="rail-title">시점 · 페르소나</span>
+          <span class="rail-sub" id="railSub2">같은 나이 · as_of 컷오프</span>
+        </span>
+      </button>
+      <button type="button" class="rail-btn" data-stage="3">
+        <span class="rail-num">03</span>
+        <span class="rail-text">
+          <span class="rail-title">기억 검색 · 검증</span>
+          <span class="rail-sub" id="railSub3">1,024-D RAG · 근거 검증</span>
+        </span>
+      </button>
+      <button type="button" class="rail-btn" data-stage="4">
+        <span class="rail-num">04</span>
+        <span class="rail-text">
+          <span class="rail-title">사진 · 손글씨 발송</span>
+          <span class="rail-sub" id="railSub4">필름 사진 · 팩스 회신</span>
+        </span>
+      </button>
+    </nav>
 
-  <div id="errorBanner" class="error-banner"></div>
-
-  <main>
-    <section>
-      <div class="section-title">
-        <span>실시간 팩스 진행 상황</span>
-        <span id="itemCount">0건</span>
+    <!-- Single Focus Slide Card -->
+    <section class="slide-card" id="slideCard">
+      <div class="slide-head">
+        <div class="slide-head-left">
+          <span class="slide-logo">fa<span class="xi">xi</span>mily</span>
+          <span class="slide-sep"></span>
+          <h1 class="slide-heading" id="slideHeading">실팩스 자동 회신 대기</h1>
+        </div>
+        <span class="slide-counter" id="slideCounter">01 / 04</span>
       </div>
-      <div id="cards" class="cards"></div>
+
+      <div class="slide-body" id="slideBody"></div>
+
+      <div class="slide-progress">
+        <div class="slide-progress-fill" id="slideProgressFill" style="width: 25%"></div>
+      </div>
     </section>
 
-    <section>
-      <div class="section-title">
-        <span>실시간 이벤트 로그</span>
-        <span id="logCount">0줄</span>
+    <!-- Detailed Debug Dock (Below Slide) -->
+    <section class="debug-dock" id="debugDock">
+      <div class="debug-head" id="debugToggle">
+        <div class="debug-head-left">
+          <span class="debug-title">실시간 디버그 · 단계별 소요 시간</span>
+          <span class="debug-pill" id="dbgStatusPill">대기</span>
+          <span class="debug-pill coral" id="dbgTimerPill">0.0s</span>
+          <span class="debug-pill" id="dbgTokensPill">0 tok</span>
+        </div>
+        <span class="debug-pill" id="dbgCollapseHint">접기 ▾</span>
       </div>
-      <div id="logConsole" class="log-console"></div>
+
+      <div class="debug-body">
+        <div>
+          <div class="debug-col-title">
+            <span>Inkback 1~9단계 상세 타임라인</span>
+            <span id="dbgRunId" style="font-family:var(--mono); color:var(--dim);">-</span>
+          </div>
+          <div class="step-table" id="dbgSteps"></div>
+          <div class="debug-meta" id="dbgMeta"></div>
+          <div id="dbgErrorBox" class="err-banner" style="display:none;"></div>
+        </div>
+
+        <div>
+          <div class="debug-col-title">
+            <span>실시간 이벤트 로그 (시각 포함)</span>
+            <span id="dbgLogCount" style="font-family:var(--mono); color:var(--dim);">0줄</span>
+          </div>
+          <div class="debug-logs" id="dbgLogs"></div>
+        </div>
+      </div>
     </section>
   </main>
 
+  <!-- Hidden Admin & Logs Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <aside id="drawer" class="drawer">
+    <div class="drawer-head">
+      <h3>워커 관리 · 실시간 로그</h3>
+      <button id="closeDrawerBtn" type="button" class="ghost">닫기</button>
+    </div>
+    <div class="kv-grid">
+      <div class="kv"><span>자동 워커</span><strong id="stRunning">-</strong></div>
+      <div class="kv"><span>회신 팩스번호</span><strong id="stRecipient">-</strong></div>
+      <div class="kv"><span>기본 가족 / 나이</span><strong id="stFamily">-</strong></div>
+      <div class="kv"><span>마지막 조회</span><strong id="stLastPoll">-</strong></div>
+    </div>
+    <div class="drawer-actions">
+      <button id="toggleWorkerBtn" type="button">워커 중지</button>
+      <label class="live-pill" style="cursor:pointer;"><input id="autoRefresh" type="checkbox" checked /> 3초 갱신</label>
+      <label class="live-pill" style="cursor:pointer;"><input id="hideSkipped" type="checkbox" checked /> 기존 팩스 숨김</label>
+    </div>
+    <div id="drawerError" class="err-banner" style="display:none; margin-top:0;"></div>
+    <div class="log-box" id="logConsole"></div>
+  </aside>
+
+  <!-- Full Image Modal -->
+  <div id="imgModal" class="modal-bg">
+    <div class="modal-inner">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong style="font-size:14px;">답장 손글씨 미리보기</strong>
+        <button id="closeModalBtn" type="button" class="ghost">닫기</button>
+      </div>
+      <img id="modalImg" src="" alt="답장 미리보기" />
+    </div>
+  </div>
+
+  <!-- Virtual Fax Input Modal -->
+  <div id="simModal" class="modal-bg">
+    <div class="modal-inner" style="width: min(560px, 94vw); padding: 22px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <strong style="font-size:16px;">가상 팩스 넣기 (실제 AI 엔진 실행)</strong>
+        <button id="closeSimModalBtn" type="button" class="ghost">닫기</button>
+      </div>
+      <p style="margin:0 0 12px; font-size:12.5px; color:var(--muted);">
+        실제 팩스기에 넣지 않고 편지를 투입해 01~04단계를 실시간 실행합니다. (SOLAPI 유료 발송만 생략)
+      </p>
+      <textarea id="simTextarea" class="sim-input">은정이에게
+
+안녕, 오늘 밤에는 유난히 잠이 안 와서 펜을 들었어.
+
+요즘 회사에 들어간 지 반년쯤 됐는데, 아직도 내가 이 자리에 어울리는 사람인지 잘 모르겠어. 오늘 회의 때도 내가 준비한 기획안이 한마디에 엎어졌거든. 동기들은 다들 척척 해내는 것 같은데, 나만 자꾸 눈치 보고 실수하는 기분이야.
+
+퇴근하고 집에 오면 인스타 보다가 괜히 남들이랑 비교하게 되고, 이직 준비를 해야 하나 싶어서 이력서만 열었다 닫았다 반복해. 그만둘 용기도 없고, 그렇다고 여기서 버틸 자신도 없어서 마음이 자꾸 작아져.
+
+너는 스물일곱 살 때 이런 날이 있었어? 일이 마음대로 안 풀리고 내가 너무 작아 보일 때, 너는 어떻게 마음을 다잡았어?
+
+추운데 감기 조심하고, 답장 기다릴게.
+
+2028년 12월 13일 유나가</textarea>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+        <button id="cancelSimBtn" type="button" class="ghost">취소</button>
+        <button id="submitSimBtn" type="button" class="coral">실제 파이프라인 실행</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    const STATUS_LABELS = {
-      processing: "진행 중",
-      sent: "발송 완료",
-      failed: "실패",
-      skipped_existing: "기존 팩스 건너뜀",
-    };
-
-    const LOG_STAGE_LABELS = {
-      system: "시스템",
-      poll: "폴링",
-      receive: "팩스 들어감",
-      download: "문서 저장",
-      inkback: "전사·생성",
-      archive: "보관함 저장",
-      send: "팩스 발송",
-      error: "오류",
-    };
-
     const $ = (id) => document.getElementById(id);
+
+    const STAGE_TITLES = {
+      1: "1. Fax your letter to FAxiMILY",
+      2: "2. Persona Grounding & Cutoff",
+      3: "3. Time-Locked RAG & Verification",
+      4: "4. Era Photo, Handwriting & Reply",
+    };
+
+    // Realistic demo item for rehearsal / presentation preview before a physical fax arrives
+    const DEMO_ITEM = {
+      provider_file_id: "DEMO_PREVIEW",
+      status: "sent",
+      recipient_number: "042-350-4594",
+      run_id: "demo",
+      incoming: { id: 1, remote_number: "042-350-4594", has_document: true, document_url: null },
+      outgoing: { status: "SENDING", provider_message_id: "SOLAPI-DEMO" },
+      inkback: {
+        run_id: "demo",
+        steps: [1,2,3,4,5,6,7,8,9].map((n) => ({ step: n, status: "done", seconds: 2.1 })),
+        ocr_text: "은정이에게\n\n요즘 조금 힘들어.. 취업도 잘 안되는 것 같고 내가 부족한 것 같아서 자신감도 없어져. 엄마는 이럴 때 어떻게 했어?",
+        reply_text: "유나에게\n편지 받자마자 반가워서 봉투부터 뜯었어. 그런데 \"내가 부족한 것 같아서\" 이 줄에서 한참 멈췄어. 있잖아, 나 지금 딱 그 마음이랑 같이 앉아 있거든.\n\n지금은 아침이야. 오후에 대영전자 면접이 있어. 다려 둔 블라우스랑 정장 치마를 문고리에 걸어 놓고, 작은방 책상에서 이걸 쓰고 있어.\n\n며칠 전에 찍은 사진 한 장 같이 넣을게. 너도 오늘 하루 버텼으면 된 거야. 또 쓸게.\n\n1992년 11월 은정이가",
+        letter: { method: "ocr", unclear: [], salutation_line: "은정이에게" },
+        family: { family_id: "p01", parent_name: "최은정", relation: "엄마", child_name: "유나" },
+        request: { family_id: "p01", child_age: 24, reply_prompt: "reply_v5.txt", thread: "p01" },
+        persona: {
+          family_id: "p01",
+          child_name: "유나",
+          child_age: 24,
+          parent_age: 24,
+          year: 1992,
+          mode: "기억",
+          as_of: "1992-11-20",
+          moment: "디자인대학을 나와 제품기획 자리를 찾는 중, 대영전자 면접 가는 날 아침",
+        },
+        memories: {
+          method: "기억 DB (pgvector, BAAI/bge-m3)",
+          top_k: [
+            { id: "m_028", occurred_on: "1991-09-15", event: "첫 담당 앨범 발표 후 회의에서 혼나고 화장실에서 울었다", score: 0.63 },
+            { id: "m_038", occurred_on: "1992-03-15", event: "퇴근하면 라디오를 들으며 이력서를 몰래 써 두었다", score: 0.62 },
+          ],
+          talk: [
+            { id: "t01_5", n: 1, text: "면접 결과 나오면 꼭 다시 편지해 주기로 한 약속", open: true },
+          ],
+        },
+        verification: {
+          cited: ["m_028"],
+          fixes: [{ before: "화장실에 가서 물 틀어 놓고 울었어.", after: "화장실에서 울었어.", why: "근거 없음: 기억 카드에 없는 세부 행동 제거" }],
+          warnings: [],
+          passed_sources: true,
+          passed_timeline: true,
+        },
+        photo: {
+          wanted: true,
+          caption: "구인란 오리려고 신문 사러 가던 길. 볼 빨간 건 추워서야",
+          date_stamp: "'92 11 18",
+          made_by: "gemini-nano-banana-2.1",
+        },
+        paper: { paper: "blank", label: "완전 백지 · 대광유리 손글씨 (흑백 팩스)" },
+        talk: { thread: "p01", letter_no: 1, cards_count: 6, in_db: true },
+        has_preview_jpg: false,
+        has_photo_jpg: false,
+        has_reply_pdf: false,
+        has_fax_tiff: true,
+      },
+    };
+
     let latestWorkerRunning = false;
+    let latestData = null;
+    let manualStage = null; // null = auto-follow active live step
+    let demoMode = false;
+    let demoTimer = null;
+
+    function el(tag, className, text) {
+      const n = document.createElement(tag);
+      if (className) n.className = className;
+      if (text !== undefined && text !== null) n.textContent = String(text);
+      return n;
+    }
 
     function fmtTime(iso) {
       if (!iso) return "-";
@@ -428,343 +1615,779 @@
       return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString("ko-KR", { hour12: false });
     }
 
-    function fmtDateTime(iso) {
-      if (!iso) return "-";
-      const d = new Date(iso);
-      return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("ko-KR");
+    function isLiveProcessing(item) {
+      return Boolean(item && item.status === "processing" && item.live);
     }
 
-    function el(tag, className, text) {
-      const node = document.createElement(tag);
-      if (className) node.className = className;
-      if (text !== undefined && text !== null) node.textContent = String(text);
-      return node;
-    }
-
-    /**
-     * 7개 직관적 단계 계산:
-     * 0: 팩스 들어감
-     * 1: 워커 인식·저장
-     * 2: 글자 전사(OCR)     [Inkback 1단계]
-     * 3: 기억·프롬프트      [Inkback 2~4단계]
-     * 4: 답장 생성과 검증, 사진, 손글씨, 편지 기억   [Inkback 5~9단계]
-     * 5: 보관함 들어감
-     * 6: 팩스 발송됨
-     */
-    function computeStages(item) {
-      const stepsMap = {};
-      if (item.inkback && Array.isArray(item.inkback.steps)) {
-        for (const s of item.inkback.steps) {
-          stepsMap[Number(s.step)] = s;
-        }
-      }
-
-      const defs = [
-        { name: "팩스 들어감", state: "done", sub: item.incoming ? item.incoming.remote_number : "수신됨" },
-        { name: "워커 인식", state: "done", sub: "문서 저장됨" },
-        { name: "글자 전사", state: "pending", sub: "OCR" },
-        { name: "기억·프롬프트", state: "pending", sub: "2~4단계" },
-        { name: "답장 생성중", state: "pending", sub: "5~9단계" },
-        { name: "보관함 들어감", state: "pending", sub: "archive.db" },
-        { name: "팩스 발송됨", state: "pending", sub: item.recipient_number || "SOLAPI" },
-      ];
-
-      if (item.status === "skipped_existing") {
-        defs[1] = { name: "워커 인식", state: "done", sub: "이전 팩스 제외" };
-        return { stages: defs, nowText: "워커 시작 전부터 있던 팩스라 자동 회신을 건너뛰었습니다." };
-      }
-
-      if (item.status === "sent") {
-        defs[2] = { name: "글자 전사", state: "done", sub: stepsMap[1] ? `${stepsMap[1].seconds}s` : "완료" };
-        const memSec = ((stepsMap[2]?.seconds || 0) + (stepsMap[3]?.seconds || 0) + (stepsMap[4]?.seconds || 0)).toFixed(1);
-        defs[3] = { name: "기억·프롬프트", state: "done", sub: `${memSec}s` };
-        const genSec = [5, 6, 7, 8, 9].reduce((sum, n) => sum + (stepsMap[n]?.seconds || 0), 0).toFixed(1);
-        defs[4] = { name: "답장 생성됨", state: "done", sub: `${genSec}s` };
-        defs[5] = { name: "보관함 들어감", state: "done", sub: "저장 완료" };
-        defs[6] = { name: "팩스 발송됨", state: "done", sub: item.outgoing?.status || "접수됨" };
-        return {
-          stages: defs,
-          nowText: `완료! 보관함에 저장했고 ${item.recipient_number || "팩스기"}로 발송 접수했습니다.`,
-          nowDone: true,
-        };
-      }
-
-      const curStep = Number(item.live?.current_step || 0);
+    function getActiveStageFromItem(item) {
+      if (!item) return 1;
+      if (item.status === "sent") return 4;
+      const cur = Number(item.live?.current_step || 0);
       const liveStage = item.live?.stage || "";
-
-      if (item.status === "processing") {
-        if (liveStage === "receive") {
-          defs[1].state = "active";
-          defs[1].sub = "문서 다운로드 중";
-          return { stages: defs, nowText: "지금 하는 일: 워커가 새 팩스를 인식하고 문서를 내려받는 중입니다..." };
-        }
-        if (liveStage === "sending") {
-          defs[2].state = "done"; defs[2].sub = "완료";
-          defs[3].state = "done"; defs[3].sub = "완료";
-          defs[4] = { name: "답장 생성됨", state: "done", sub: "TIFF 완성" };
-          defs[5] = { name: "보관함 들어감", state: "done", sub: "저장 완료" };
-          defs[6] = { name: "팩스 발송중", state: "active", sub: "SOLAPI 전송" };
-          return { stages: defs, nowText: "지금 하는 일: 보관함에 저장 완료! SOLAPI로 팩스를 보내는 중입니다..." };
-        }
-        // Inkback 실행 중
-        if (curStep <= 1) {
-          defs[2] = { name: "글자 전사중", state: "active", sub: "Claude OCR" };
-          return { stages: defs, nowText: "지금 하는 일: 1단계 — Claude가 손글씨 편지를 글자로 전사하는 중입니다..." };
-        }
-        if (curStep <= 4) {
-          defs[2] = { name: "글자 전사", state: "done", sub: stepsMap[1] ? `${stepsMap[1].seconds}s` : "완료" };
-          defs[3] = { name: "기억 검색중", state: "active", sub: `${curStep}단계 진행` };
-          return { stages: defs, nowText: `지금 하는 일: ${curStep}단계 — 부모 기억을 찾고 프롬프트를 조립하는 중입니다...` };
-        }
-        defs[2] = { name: "글자 전사", state: "done", sub: stepsMap[1] ? `${stepsMap[1].seconds}s` : "완료" };
-        defs[3] = { name: "기억·프롬프트", state: "done", sub: "완료" };
-        const labelMap = {
-          5: "5단계 — Claude가 부모 말투로 답장을 생성하는 중입니다...",
-          6: "6단계 — 근거·시대 검증을 진행하는 중입니다...",
-          7: "7단계 — 편지에 같이 넣을 그 시절 사진을 만드는 중입니다...",
-          8: "8단계 — 그 시절 편지지에 손글씨로 옮기고 팩스 전용 흑백 TIFF를 만드는 중입니다...",
-          9: "9단계 — 주고받은 편지를 다음 편지를 위해 기억해 두는 중입니다...",
-        };
-        defs[4] = { name: "답장 생성중", state: "active", sub: `${curStep}단계 진행` };
-        return { stages: defs, nowText: `지금 하는 일: ${labelMap[curStep] || "답장을 생성하는 중입니다..."}` };
-      }
-
-      // failed 상태: 어느 단계에서 멈췄는지 정확히 표시
-      const err = item.error_message || "";
-      if (stepsMap[1]?.status === "error" || err.includes("편지 글을 찾지 못했다") || err.includes("사진으로 열지 못했다")) {
-        defs[2] = { name: "글자 전사", state: "failed", sub: "OCR 실패" };
-        return { stages: defs, nowText: "1단계(글자 전사)에서 실패했습니다. 아래 오류와 수신 PDF를 확인해 주세요." };
-      }
-      if (stepsMap[1]?.status === "done") {
-        defs[2] = { name: "글자 전사", state: "done", sub: `${stepsMap[1].seconds}s` };
-      }
-      if (stepsMap[2]?.status === "error" || stepsMap[3]?.status === "error" || stepsMap[4]?.status === "error") {
-        defs[3] = { name: "기억·프롬프트", state: "failed", sub: "오류" };
-        return { stages: defs, nowText: "기억 검색 / 프롬프트 단계에서 실패했습니다." };
-      }
-      if (stepsMap[4]?.status === "done") {
-        defs[3] = { name: "기억·프롬프트", state: "done", sub: "완료" };
-      }
-      // 9단계(편지 기억)가 실패해도 답장은 보낸다 (api_generate.py). 그래서 5~8단계만 실패로 본다
-      if ([5, 6, 7, 8].some((n) => stepsMap[n]?.status === "error")) {
-        defs[4] = { name: "답장 생성", state: "failed", sub: "오류" };
-        return { stages: defs, nowText: "답장 생성 / 검증 / 사진 / 손글씨와 TIFF 변환 단계에서 실패했습니다." };
-      }
-      if (stepsMap[8]?.status === "done") {
-        defs[4] = { name: "답장 생성됨", state: "done", sub: "완료" };
-        defs[5] = { name: "보관함 들어감", state: "done", sub: "저장됨" };
-        defs[6] = { name: "팩스 발송", state: "failed", sub: "발송 오류" };
-        return { stages: defs, nowText: "답장은 생성되었으나 SOLAPI 발송 단계에서 실패했습니다." };
-      }
-      defs[2] = { name: "글자 전사", state: "failed", sub: "중단됨" };
-      return { stages: defs, nowText: "처리 중 오류가 발생했습니다. 아래 오류 내용을 확인해 주세요." };
+      if (liveStage === "sending") return 4;
+      if (liveStage === "receive") return 1;
+      if (cur <= 1) return 1;
+      if (cur === 2 || cur === 4) return 2;
+      if (cur === 3 || cur === 5 || cur === 6) return 3;
+      return 4;
     }
 
-    async function fetchData() {
-      try {
-        const res = await fetch("/fax/auto-reply/monitor-data");
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        render(data);
-      } catch (err) {
-        const banner = $("errorBanner");
-        banner.style.display = "block";
-        banner.textContent = `모니터링 데이터를 불러오지 못했습니다: ${err.message}`;
+    function getStageStates(item) {
+      if (!item) return { 1: "idle", 2: "idle", 3: "idle", 4: "idle" };
+      if (item.status === "sent") return { 1: "done", 2: "done", 3: "done", 4: "done" };
+      const active = getActiveStageFromItem(item);
+      const res = {};
+      for (let i = 1; i <= 4; i++) {
+        if (i < active) res[i] = "done";
+        else if (i === active) res[i] = item.status === "failed" ? "failed" : "running";
+        else res[i] = "idle";
       }
+      return res;
     }
 
-    function render(data) {
-      const w = data.worker;
-      latestWorkerRunning = Boolean(w.running);
+    function buildRadarSvg(hasParent, hasShared) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", "0 0 220 180");
+      svg.setAttribute("width", "220");
+      svg.setAttribute("height", "180");
 
-      $("liveDot").className = w.running ? "dot on" : "dot";
-      $("stRunning").textContent = w.running
-        ? (w.baseline_ready ? "실행 중 (새 팩스 대기)" : "시작 중")
-        : "중지됨";
-      $("stRecipient").textContent = w.settings.recipient_override || "발신번호 그대로";
-      $("stFamily").textContent = `${w.settings.family_id} / ${w.settings.child_age}세`;
-      $("stInterval").textContent = `${w.settings.poll_seconds}초`;
-      $("stLastPoll").textContent = fmtTime(w.last_polled_at);
+      const add = (parent, tag, attrs) => {
+        const n = document.createElementNS(ns, tag);
+        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+        parent.appendChild(n);
+        return n;
+      };
 
-      const toggleBtn = $("toggleWorkerBtn");
-      toggleBtn.textContent = w.running ? "워커 중지" : "워커 시작";
-      toggleBtn.className = w.running ? "danger" : "secondary";
+      // Rotating subtle starfield & outer ring
+      const gSpin = add(svg, "g", { class: "spin-slow" });
+      add(gSpin, "circle", { cx: 110, cy: 90, r: 74, fill: "none", stroke: "rgba(217,139,120,0.28)", "stroke-width": 1.2, "stroke-dasharray": "4 6" });
+      for (const [x, y] of [[38,44],[182,52],[174,136],[46,140],[126,20],[88,162]]) {
+        add(gSpin, "circle", { cx: x, cy: y, r: 1.8, fill: "rgba(255,245,238,0.28)" });
+      }
 
-      const banner = $("errorBanner");
-      if (w.last_error) {
-        banner.style.display = "block";
-        banner.textContent = `최근 워커 오류: ${w.last_error}`;
+      add(svg, "circle", { cx: 110, cy: 90, r: 46, fill: "none", stroke: "rgba(255,245,238,0.14)", "stroke-width": 1 });
+
+      if (hasParent) {
+        add(svg, "line", { x1: 110, y1: 90, x2: 52, y2: 42, stroke: "#d98b78", "stroke-width": 1.8 });
+        add(svg, "circle", { cx: 52, cy: 42, r: 12, fill: "rgba(217,139,120,0.22)" });
+        add(svg, "circle", { cx: 52, cy: 42, r: 5.5, fill: "#eba593" });
+      }
+      if (hasShared) {
+        add(svg, "line", { x1: 110, y1: 90, x2: 168, y2: 132, stroke: "#84bda3", "stroke-width": 1.8 });
+        add(svg, "circle", { cx: 168, cy: 132, r: 12, fill: "rgba(132,189,163,0.22)" });
+        add(svg, "circle", { cx: 168, cy: 132, r: 5.5, fill: "#a3d8c0" });
+      }
+
+      // Center letter icon
+      add(svg, "rect", { x: 90, y: 76, width: 40, height: 28, rx: 4, fill: "#f5f1ee" });
+      add(svg, "path", { d: "M90 79 L110 93 L130 79", fill: "none", stroke: "#262422", "stroke-width": 2.4, "stroke-linejoin": "round" });
+      return svg;
+    }
+
+    function renderWaiting() {
+      $("slideHeading").textContent = "들어온 팩스 없음";
+      $("slideCounter").textContent = "00 / 04";
+      $("slideProgressFill").style.width = "0%";
+      $("slideProgressFill").className = "slide-progress-fill";
+
+      const body = $("slideBody");
+      body.innerHTML = "";
+      const wrap = el("div", "waiting-stage");
+
+      const beacon = el("div", "fax-beacon");
+      beacon.appendChild(el("span", "beacon-ring"));
+      beacon.appendChild(el("span", "beacon-ring"));
+      beacon.appendChild(el("span", "beacon-ring"));
+      beacon.appendChild(el("div", "beacon-core", "📠"));
+      wrap.appendChild(beacon);
+
+      wrap.appendChild(el("h2", "waiting-title", "들어온 팩스가 없습니다"));
+      wrap.appendChild(
+        el(
+          "p",
+          "waiting-sub",
+          "팩스기에 편지를 넣어 보내거나 상단의 '가상 팩스 넣기'를 누르면 01~04단계가 실시간으로 시작됩니다."
+        )
+      );
+
+      const dial = el("div", "dial-pill");
+      dial.innerHTML = `<span class="tag">FAX</span><span>0303 - 0932 - 2146</span>`;
+      wrap.appendChild(dial);
+
+      body.appendChild(wrap);
+    }
+
+    function renderStage1(item) {
+      const ib = item.inkback || {};
+      const letter = ib.letter || {};
+      const fam = ib.family || {};
+      const body = $("slideBody");
+      body.innerHTML = "";
+
+      const flow = el("div", "flow-track");
+      flow.appendChild(el("span", "flow-node", "손편지 (Letter)"));
+      flow.appendChild(el("span", "flow-wire"));
+      flow.appendChild(el("span", "flow-node coral", "FoIP + Cloud"));
+      flow.appendChild(el("span", "flow-wire"));
+      flow.appendChild(el("span", "flow-node", "Server Inbox"));
+      body.appendChild(flow);
+
+      const sbox = el("div", "server-box");
+      sbox.appendChild(el("span", "server-box-label", "Server processing"));
+
+      // Card 1: Fax correction
+      const c1 = el("div", "proc-card");
+      const h1 = el("div", "proc-card-head");
+      h1.innerHTML = `<span>Fax correction</span><span class="hl">.tiff 보정</span>`;
+      c1.appendChild(h1);
+      const v1 = el("div", "proc-visual");
+      v1.appendChild(el("div", "doc-tilt", "Mom"));
+      v1.appendChild(el("span", "arrow-coral", "→"));
+      v1.appendChild(el("div", "doc-upright", "Mom"));
+      c1.appendChild(v1);
+      c1.appendChild(
+        el(
+          "div",
+          "ocr-snippet",
+          item.incoming?.has_document
+            ? "수신된 팩스 비율·기울기·180° 회전을 자동 보정했습니다."
+            : ib.ocr_text
+            ? "텍스트 입력 (팩스 이미지 없음)"
+            : "수신된 팩스 문서 없음"
+        )
+      );
+      sbox.appendChild(c1);
+
+      const runningThis = isLiveProcessing(item) && getActiveStageFromItem(item) === 1;
+      // Card 2: VLM transcription
+      const c2 = el("div", "proc-card");
+      const h2 = el("div", "proc-card-head");
+      h2.innerHTML = `<span><span class="hl">VLM</span> transcription</span><span class="hl">${ib.ocr_text ? `${ib.ocr_text.length}자` : runningThis ? "전사 중" : "대기"}</span>`;
+      c2.appendChild(h2);
+      const v2 = el("div", "proc-visual");
+      v2.appendChild(el("span", "hand-script", "Mom"));
+      v2.appendChild(el("span", "arrow-coral", "→"));
+      v2.appendChild(el("span", "typed-script", "Mom"));
+      c2.appendChild(v2);
+      c2.appendChild(
+        el(
+          "div",
+          "ocr-snippet",
+          ib.ocr_text || (runningThis ? "손글씨 편지를 읽고 있습니다..." : "전사된 내용 없음")
+        )
+      );
+      sbox.appendChild(c2);
+      body.appendChild(sbox);
+
+      // Salutation Routing
+      const sal = el("div", "salutation-bar");
+      const sLeft = el("div", "sal-col");
+      sLeft.appendChild(el("span", "", "Salutation (편지 첫머리 호칭)"));
+      sLeft.appendChild(el("strong", "", letter.salutation_line ? `"${letter.salutation_line}"` : "감지 전"));
+      sal.appendChild(sLeft);
+
+      sal.appendChild(el("span", "arrow-coral", "━━━━▶"));
+
+      const sRight = el("div", "sal-col right");
+      sRight.appendChild(el("span", "", "Reply from (자동 선택된 부모)"));
+      sRight.appendChild(
+        el(
+          "strong",
+          "",
+          fam.parent_name ? `${fam.parent_name} (${fam.relation || "부모"})` : "라우팅 대기"
+        )
+      );
+      sal.appendChild(sRight);
+      body.appendChild(sal);
+    }
+
+    function renderStage2(item) {
+      const ib = item.inkback || {};
+      const persona = ib.persona || {};
+      const fam = ib.family || {};
+      const req = ib.request || {};
+      const body = $("slideBody");
+      body.innerHTML = "";
+
+      const hero = el("div", "cutoff-hero");
+
+      // Left: Child Age -> Parent Age
+      const ages = el("div", "age-hero");
+      const cBox = el("div", "age-num-box");
+      cBox.appendChild(el("span", "", persona.child_name || fam.child_name || "Child"));
+      cBox.appendChild(el("strong", "", persona.child_age ?? req.child_age ?? "--"));
+      ages.appendChild(cBox);
+
+      ages.appendChild(el("span", "arrow-coral", "→"));
+
+      const pBox = el("div", "age-num-box parent");
+      pBox.appendChild(el("span", "", fam.relation || fam.parent_name || "Parent"));
+      pBox.appendChild(el("strong", "", persona.parent_age ?? "--"));
+      ages.appendChild(pBox);
+      hero.appendChild(ages);
+
+      // Right: Cutoff Timeline
+      const tl = el("div", "tl-wrap");
+      tl.appendChild(el("div", "tl-badge", persona.as_of ? `as_of  ${persona.as_of}` : "as_of 대기"));
+      const cap = el("div", "tl-caption-row");
+      cap.appendChild(el("span", "avail", "Available Memories"));
+      cap.appendChild(el("span", "excl", "Future Excluded"));
+      tl.appendChild(cap);
+
+      const line = el("div", "tl-line");
+      for (let i = 0; i < 6; i++) {
+        line.appendChild(el("span", i < 3 ? "tl-dot" : i === 3 ? "tl-dot now" : "tl-dot locked"));
+      }
+      tl.appendChild(line);
+
+      const yr = Number(persona.year || 1992);
+      const yrs = el("div", "tl-years");
+      yrs.appendChild(el("span", "", String(yr - 4)));
+      yrs.appendChild(el("span", "", String(yr - 2)));
+      yrs.appendChild(el("span", "now-yr", persona.year ? String(yr) : "----"));
+      yrs.appendChild(el("span", "", String(yr + 3)));
+      tl.appendChild(yrs);
+      hero.appendChild(tl);
+      body.appendChild(hero);
+
+      // Moment Card
+      const mc = el("div", "moment-card");
+      const mLeft = el("div");
+      mLeft.appendChild(el("div", "m-label", persona.year ? `${persona.year}년, 그날의 부모` : "답장 시점 스냅샷"));
+      mLeft.appendChild(
+        el(
+          "div",
+          "m-text",
+          persona.moment || (isLiveProcessing(item) && getActiveStageFromItem(item) === 2 ? "시점 판정 중..." : "시점 데이터 없음")
+        )
+      );
+      mc.appendChild(mLeft);
+
+      const tags = el("div", "tag-row");
+      if (persona.mode) tags.appendChild(el("span", "tag-pill coral", `${persona.mode} 모드`));
+      if (req.reply_prompt) tags.appendChild(el("span", "tag-pill", req.reply_prompt.replace(".txt", "")));
+      if (req.thread) tags.appendChild(el("span", "tag-pill mint", `Thread · ${req.thread}`));
+      mc.appendChild(tags);
+      body.appendChild(mc);
+    }
+
+    function renderStage3(item) {
+      const ib = item.inkback || {};
+      const mems = ib.memories || null;
+      const ver = ib.verification || null;
+      const fam = ib.family || {};
+      const body = $("slideBody");
+      body.innerHTML = "";
+
+      const rag = el("div", "rag-stage");
+      const radar = el("div", "radar-box");
+      const hasParent = Boolean(mems?.top_k?.length);
+      const hasShared = Boolean(mems?.talk?.length);
+      radar.appendChild(buildRadarSvg(hasParent || true, hasShared));
+      radar.appendChild(el("div", "radar-label", "1,024-D · pgvector"));
+      rag.appendChild(radar);
+
+      const cards = el("div", "mem-cards");
+      const citedSet = new Set(ver?.cited || []);
+      if (mems && mems.top_k.length > 0) {
+        for (const c of mems.top_k.slice(0, 2)) {
+          const mc = el("div", "mem-card parent");
+          mc.appendChild(el("span", "mem-code", c.id.toUpperCase()));
+          mc.appendChild(el("span", "mem-desc", c.event));
+          mc.appendChild(el("span", "mem-badge", citedSet.has(c.id) ? "CITED" : `${fam.relation || "부모"} 기억`));
+          cards.appendChild(mc);
+        }
+        if (mems.talk.length > 0) {
+          const t = mems.talk[0];
+          const mc = el("div", "mem-card shared");
+          mc.appendChild(el("span", "mem-code", t.id.toUpperCase()));
+          mc.appendChild(el("span", "mem-desc", t.text));
+          mc.appendChild(el("span", "mem-badge", "Shared Memory"));
+          cards.appendChild(mc);
+        }
       } else {
-        banner.style.display = "none";
+        const mc = el("div", "mem-card parent");
+        mc.appendChild(el("span", "mem-code", "RAG"));
+        mc.appendChild(
+          el(
+            "span",
+            "mem-desc",
+            isLiveProcessing(item) && getActiveStageFromItem(item) === 3 ? "기억 카드 검색 중..." : "검색된 기억 카드 없음"
+          )
+        );
+        cards.appendChild(mc);
+      }
+      rag.appendChild(cards);
+      body.appendChild(rag);
+
+      // Post-hoc Verification Bar
+      const vb = el("div", "verify-bar");
+      const vl = el("div", "v-left");
+      vl.appendChild(el("span", "v-title", "Post-hoc Verification"));
+
+      const v1 = el("span", "v-item");
+      v1.appendChild(el("span", "v-icon", ver ? (ver.passed_sources ? "✓" : "!") : "·"));
+      v1.appendChild(el("span", "", "Sources"));
+      vl.appendChild(v1);
+
+      const v2 = el("span", "v-item");
+      v2.appendChild(el("span", "v-icon", ver ? (ver.passed_timeline ? "✓" : "!") : "·"));
+      v2.appendChild(el("span", "", "Timeline"));
+      vl.appendChild(v2);
+
+      const fixCnt = ver?.fixes?.length || 0;
+      vl.appendChild(el("span", "v-revise", `→ Revise & Recheck${ver ? ` (${fixCnt}건)` : ""}`));
+      vb.appendChild(vl);
+
+      const isReady = item.status === "sent" || ib.has_fax_tiff;
+      vb.appendChild(el("span", `print-chip ${isReady ? "" : "waiting"}`, item.status === "sent" ? "⎙ Print Reply Sent" : "⎙ Print Reply"));
+      body.appendChild(vb);
+    }
+
+    function renderStage4(item) {
+      const ib = item.inkback || {};
+      const photo = ib.photo || null;
+      const paper = ib.paper || null;
+      const body = $("slideBody");
+      body.innerHTML = "";
+
+      const grid = el("div", "result-grid");
+
+      // Left: Era Film Photo
+      const pArea = el("div", "polaroid-area");
+      const film = el("div", "film-card");
+      if (ib.has_photo_jpg && ib.run_id && ib.run_id !== "demo") {
+        const img = el("img");
+        img.src = `/fax/auto-reply/runs/${encodeURIComponent(ib.run_id)}/photo.jpg`;
+        img.alt = "그 시절 필름 사진";
+        film.appendChild(img);
+      } else {
+        film.appendChild(el("div", "film-placeholder", photo?.wanted ? "그 시절 필름 사진 동봉" : "사진 생성 대기"));
+      }
+      film.appendChild(el("div", "film-caption", photo?.caption || "편지와 함께 보내는 그 시절의 한 장면"));
+      if (photo?.date_stamp) film.appendChild(el("div", "film-date", photo.date_stamp));
+      pArea.appendChild(film);
+
+      if (paper?.label) {
+        pArea.appendChild(el("span", "tag-pill", paper.label));
+      }
+      grid.appendChild(pArea);
+
+      // Right: Dispatch & Reply Preview
+      const panel = el("div", "dispatch-panel");
+      const dHead = el("div", "dispatch-status");
+      const isSimSent = item.status === "sent" && item.outgoing?.status === "simulated";
+      dHead.appendChild(
+        el(
+          "div",
+          "dispatch-title",
+          isSimSent
+            ? "손글씨 답장 생성 완료 (가상 발송)"
+            : item.status === "sent"
+            ? "손글씨 답장 팩스 발송 완료"
+            : item.status === "processing"
+            ? "손글씨 렌더링 · 처리 중"
+            : "발송 대기"
+        )
+      );
+      dHead.appendChild(
+        el(
+          "span",
+          `print-chip ${item.status === "sent" ? "" : "waiting"}`,
+          isSimSent
+            ? "✓ 생성 완료 (실발송 생략)"
+            : item.status === "sent"
+            ? `✓ ${item.recipient_number || "발송됨"}`
+            : "대기"
+        )
+      );
+      panel.appendChild(dHead);
+
+      panel.appendChild(
+        el(
+          "div",
+          "reply-excerpt",
+          ib.reply_text || (isLiveProcessing(item) && getActiveStageFromItem(item) === 4 ? "답장 생성 중..." : "생성된 답장 없음")
+        )
+      );
+
+      const links = el("div", "link-row");
+      if (ib.has_preview_jpg && ib.run_id && ib.run_id !== "demo") {
+        const prevBtn = el("button", "coral", "손글씨 답장 크게 보기");
+        prevBtn.type = "button";
+        prevBtn.onclick = () => {
+          $("modalImg").src = `/fax/auto-reply/runs/${encodeURIComponent(ib.run_id)}/preview.jpg`;
+          $("imgModal").classList.add("open");
+        };
+        links.appendChild(prevBtn);
+      }
+      if (ib.has_reply_pdf && ib.run_id && ib.run_id !== "demo") {
+        const aPdf = el("a", "mint", "답장 PDF");
+        aPdf.href = `/fax/auto-reply/runs/${encodeURIComponent(ib.run_id)}/reply.pdf`;
+        aPdf.target = "_blank";
+        aPdf.rel = "noreferrer";
+        links.appendChild(aPdf);
+      }
+      if (item.incoming?.document_url) {
+        const aIn = el("a", "", "수신 팩스 PDF");
+        aIn.href = item.incoming.document_url;
+        aIn.target = "_blank";
+        aIn.rel = "noreferrer";
+        links.appendChild(aIn);
+      }
+      if (item.status === "failed" && item.provider_file_id !== "DEMO_PREVIEW") {
+        const retryBtn = el("button", "coral", "다시 처리");
+        retryBtn.type = "button";
+        retryBtn.onclick = () => retryItem(item.provider_file_id, retryBtn);
+        links.appendChild(retryBtn);
+      }
+      if (links.childNodes.length > 0) panel.appendChild(links);
+
+      if (item.error_message) {
+        panel.appendChild(el("div", "err-banner", item.error_message));
       }
 
+      grid.appendChild(panel);
+      body.appendChild(grid);
+    }
+
+    function pickActiveItem(data) {
+      if (demoMode) return DEMO_ITEM;
+      if (!data || !Array.isArray(data.items)) return null;
       const hideSkipped = $("hideSkipped").checked;
       const sessionStartMs = data.session_started_at ? Date.parse(data.session_started_at) : 0;
       const items = hideSkipped
         ? data.items.filter((item) => {
             if (item.status === "skipped_existing") return false;
-            if (sessionStartMs && item.status !== "processing") {
+            if (isLiveProcessing(item)) return true;
+            if (sessionStartMs) {
               const updatedMs = Date.parse(item.updated_at);
               if (!Number.isNaN(updatedMs) && updatedMs < sessionStartMs) return false;
             }
             return true;
           })
         : data.items;
-      $("itemCount").textContent = `${items.length}건`;
+      return items.find((i) => isLiveProcessing(i)) || items[0] || null;
+    }
 
-      const cardsRoot = $("cards");
-      cardsRoot.innerHTML = "";
-      if (items.length === 0) {
-        const waitMsg = sessionStartMs
-          ? "새 팩스 대기 준비 완료! 지금 팩스기에 A4 편지를 넣고 0303-0932-2146으로 보내면 전체 과정이 실시간으로 표시됩니다."
-          : "아직 처리된 새 팩스가 없습니다. 팩스기에 A4 편지를 넣고 0303-0932-2146으로 보내면 전체 과정이 실시간으로 표시됩니다.";
-        cardsRoot.appendChild(el("div", "empty", waitMsg));
-      } else {
-        for (const item of items) {
-          cardsRoot.appendChild(renderCard(item));
-        }
+    function renderStage(item) {
+      if (!item) {
+        document.querySelectorAll(".rail-btn").forEach((btn) => {
+          btn.classList.remove("active", "done", "running");
+        });
+        renderWaiting();
+        return;
       }
 
-      const logsRoot = $("logConsole");
-      logsRoot.innerHTML = "";
-      $("logCount").textContent = `${data.logs.length}줄`;
-      if (data.logs.length === 0) {
-        logsRoot.appendChild(el("div", "empty", "아직 기록된 이벤트 로그가 없습니다."));
+      const autoStage = getActiveStageFromItem(item);
+      const stage = manualStage ?? autoStage;
+      const states = getStageStates(item);
+
+      // Update 4-step rail
+      document.querySelectorAll(".rail-btn").forEach((btn) => {
+        const s = Number(btn.dataset.stage);
+        btn.classList.toggle("active", s === stage);
+        btn.classList.toggle("done", states[s] === "done");
+        btn.classList.toggle("running", states[s] === "running");
+      });
+
+      const fam = item.inkback?.family;
+      const persona = item.inkback?.persona;
+      $("railSub1").textContent = fam?.parent_name ? `→ ${fam.parent_name} (${fam.relation || "부모"})` : "Fax 보정 · VLM OCR";
+      $("railSub2").textContent = persona?.as_of ? `${persona.year}년 · as_of ${persona.as_of}` : "같은 나이 · as_of 컷오프";
+      $("railSub3").textContent = item.inkback?.memories ? `기억 ${item.inkback.memories.top_k.length}장 · 검증` : "1,024-D RAG · 근거 검증";
+      $("railSub4").textContent = item.status === "sent" ? "발송 완료" : "필름 사진 · 팩스 회신";
+
+      $("slideHeading").textContent = STAGE_TITLES[stage];
+      $("slideCounter").textContent = `0${stage} / 04`;
+      const fill = $("slideProgressFill");
+      fill.style.width = `${stage * 25}%`;
+      fill.className = item.status === "sent" && stage === 4 ? "slide-progress-fill complete" : "slide-progress-fill";
+
+      if (stage === 1) renderStage1(item);
+      else if (stage === 2) renderStage2(item);
+      else if (stage === 3) renderStage3(item);
+      else renderStage4(item);
+    }
+
+    const STEP_NAMES = {
+      1: "편지 읽기",
+      2: "Persona 판정",
+      3: "기억 검색",
+      4: "Prompt 조립",
+      5: "답장 생성",
+      6: "근거 검증",
+      7: "사진 부록",
+      8: "손글씨 렌더",
+      9: "편지 기억",
+    };
+
+    function renderDebugPanel(data, activeItem) {
+      const statusPill = $("dbgStatusPill");
+      const timerPill = $("dbgTimerPill");
+      const tokensPill = $("dbgTokensPill");
+      const stepsRoot = $("dbgSteps");
+      const metaRoot = $("dbgMeta");
+      const errBox = $("dbgErrorBox");
+      const logsRoot = $("dbgLogs");
+
+      const ib = activeItem?.inkback || null;
+      const stepsMap = {};
+      if (ib && Array.isArray(ib.steps)) {
+        for (const s of ib.steps) stepsMap[Number(s.step)] = s;
+      }
+
+      const liveRunning = isLiveProcessing(activeItem);
+      const curStep = liveRunning ? Number(activeItem.live?.current_step || 1) : 0;
+
+      if (!activeItem) {
+        statusPill.textContent = "들어온 팩스 없음";
+        statusPill.className = "debug-pill";
+        timerPill.textContent = "0.0s";
+        tokensPill.textContent = "0 tok";
+        $("dbgRunId").textContent = "-";
       } else {
-        for (const entry of data.logs) {
-          const row = el("div", "log-row");
-          row.appendChild(el("span", "log-time", fmtTime(entry.at)));
-          row.appendChild(
-            el("span", `log-stage ${entry.stage}`, LOG_STAGE_LABELS[entry.stage] || entry.stage)
-          );
-          const msgText = entry.file_id
-            ? `[${entry.file_id.slice(-8)}] ${entry.message}`
-            : entry.message;
-          row.appendChild(el("span", "log-msg", msgText));
+        const stText = liveRunning
+          ? `실행 중 · ${curStep}단계 (${STEP_NAMES[curStep] || activeItem.live?.stage || "처리"})`
+          : activeItem.status === "sent"
+          ? "완료"
+          : activeItem.status === "failed"
+          ? "실패"
+          : activeItem.status;
+        statusPill.textContent = stText;
+        statusPill.className = `debug-pill ${liveRunning ? "coral" : activeItem.status === "sent" ? "mint" : activeItem.status === "failed" ? "danger" : ""}`;
+
+        let elapsedText = `${Number(ib?.total_seconds || 0).toFixed(1)}s`;
+        if (liveRunning && activeItem.incoming?.created_at) {
+          const startedMs = Date.parse(activeItem.incoming.created_at);
+          if (!Number.isNaN(startedMs)) {
+            const sec = Math.max(0, (Date.now() - startedMs) / 1000);
+            elapsedText = `경과 ${sec.toFixed(0)}s`;
+          }
+        }
+        timerPill.textContent = elapsedText;
+        tokensPill.textContent = `${(ib?.total_tokens || 0).toLocaleString()} tok`;
+        $("dbgRunId").textContent = activeItem.run_id || "-";
+      }
+
+      // 1~9 steps breakdown
+      stepsRoot.innerHTML = "";
+      for (let n = 1; n <= 9; n++) {
+        const s = stepsMap[n];
+        let rowState = "pending";
+        if (s?.status === "done") rowState = "done";
+        else if (s?.status === "error") rowState = "error";
+        else if (liveRunning && curStep === n) rowState = "running";
+
+        const row = el("div", `st-row ${rowState}`);
+        row.appendChild(el("span", "st-num", rowState === "done" ? `✓${n}` : rowState === "running" ? `●${n}` : rowState === "error" ? `✕${n}` : `0${n}`));
+        row.appendChild(el("span", "st-name", s?.name || STEP_NAMES[n]));
+        row.appendChild(
+          el(
+            "span",
+            "st-sec",
+            s ? `${Number(s.seconds || 0).toFixed(1)}s` : rowState === "running" ? "진행 중" : "-"
+          )
+        );
+        const detailParts = [];
+        if (s?.models?.length) detailParts.push(s.models.join(","));
+        if (s?.tokens) detailParts.push(`${s.tokens.toLocaleString()}tok`);
+        if (s?.stand_in) detailParts.push("대역");
+        if (s?.status === "error" && s?.message) detailParts.push(s.message);
+        else if (!detailParts.length && s?.message) detailParts.push(s.message);
+        row.appendChild(el("span", "st-detail", detailParts.join(" · ") || (rowState === "running" ? "실행 중..." : "대기")));
+        row.appendChild(el("span", "st-time", s?.at ? fmtTime(s.at) : "-"));
+        stepsRoot.appendChild(row);
+      }
+
+      // Run metadata
+      metaRoot.innerHTML = "";
+      if (activeItem) {
+        metaRoot.appendChild(el("span", "", `FILE: ${activeItem.provider_file_id}`));
+        if (activeItem.incoming?.created_at) metaRoot.appendChild(el("span", "", `시작: ${fmtTime(activeItem.incoming.created_at)}`));
+        if (activeItem.updated_at) metaRoot.appendChild(el("span", "", `갱신: ${fmtTime(activeItem.updated_at)}`));
+        if (ib?.persona?.as_of) metaRoot.appendChild(el("span", "", `시점: ${ib.persona.as_of} (${ib.persona.parent_age}세)`));
+        if (ib?.memories?.method) metaRoot.appendChild(el("span", "", ib.memories.method.includes("pgvector") ? "DB: pgvector 1024-D" : "DB: 대역"));
+      } else {
+        metaRoot.appendChild(el("span", "", `워커: ${data.worker?.running ? "실행 중" : "중지됨"} · 마지막 폴링: ${fmtTime(data.worker?.last_polled_at)}`));
+      }
+
+      // Error box
+      const errText = activeItem?.error_message || data.worker?.last_error || "";
+      if (errText) {
+        errBox.style.display = "block";
+        errBox.textContent = `오류 상세: ${errText}`;
+      } else {
+        errBox.style.display = "none";
+      }
+
+      // Timestamped logs
+      const logs = data.logs || [];
+      $("dbgLogCount").textContent = `${logs.length}줄`;
+      logsRoot.innerHTML = "";
+      if (logs.length === 0) {
+        logsRoot.appendChild(el("div", "dlog-row", "기록된 로그가 없습니다."));
+      } else {
+        for (const entry of logs) {
+          const row = el("div", "dlog-row");
+          row.appendChild(el("span", "dlog-time", fmtTime(entry.at)));
+          row.appendChild(el("span", `dlog-stage ${entry.stage}`, entry.stage));
+          const msg = entry.file_id ? `[${entry.file_id.slice(-8)}] ${entry.message}` : entry.message;
+          row.appendChild(el("span", "dlog-msg", msg));
           logsRoot.appendChild(row);
         }
       }
     }
 
-    function renderCard(item) {
-      const card = el("article", item.status === "processing" ? "card is-processing" : "card");
+    function renderAll(data) {
+      latestData = data;
+      const w = data.worker;
+      latestWorkerRunning = Boolean(w.running);
 
-      const head = el("div", "card-head");
-      const titleText = item.incoming
-        ? `팩스 #${item.incoming.id} (${item.incoming.remote_number} → ${item.recipient_number || "회신 대기"})`
-        : `팩스 ${item.provider_file_id.slice(-10)}`;
-      head.appendChild(el("span", "card-title", titleText));
-      head.appendChild(el("span", `badge ${item.status}`, STATUS_LABELS[item.status] || item.status));
-      card.appendChild(head);
+      const activeItem = pickActiveItem(data);
+      const isBusy = activeItem && activeItem.status === "processing";
 
-      const { stages, nowText, nowDone } = computeStages(item);
-      const pipeline = el("div", "pipeline");
-      for (const st of stages) {
-        const box = el("div", `stage-box ${st.state}`);
-        const sym = st.state === "done" ? "✓" : st.state === "active" ? "●" : st.state === "failed" ? "✕" : "○";
-        box.appendChild(el("span", "icon", sym));
-        box.appendChild(el("span", "name", st.name));
-        box.appendChild(el("span", "sub", st.sub));
-        pipeline.appendChild(box);
-      }
-      card.appendChild(pipeline);
+      $("liveDot").className = isBusy ? "dot busy" : w.running ? "dot on" : "dot";
+      $("liveLabel").textContent = demoMode
+        ? "시연 미리보기"
+        : isBusy
+        ? "실시간 처리 중"
+        : activeItem
+        ? "처리 완료"
+        : w.running
+        ? "들어온 팩스 없음"
+        : "워커 중지됨";
 
-      if (nowText && item.status !== "failed") {
-        card.appendChild(el("div", nowDone ? "now-line done" : "now-line", nowText));
-      }
+      // Drawer status & logs
+      $("stRunning").textContent = w.running ? (w.baseline_ready ? "실행 중" : "시작 중") : "중지됨";
+      $("stRecipient").textContent = w.settings.recipient_override || "발신번호";
+      $("stFamily").textContent = `${w.settings.family_id} / ${w.settings.child_age}세`;
+      $("stLastPoll").textContent = fmtTime(w.last_polled_at);
+      $("toggleWorkerBtn").textContent = w.running ? "워커 중지" : "워커 시작";
 
-      if (item.error_message) {
-        card.appendChild(el("div", "err-box", `실패 원인: ${item.error_message}`));
-      }
-
-      const meta = el("div", "meta");
-      meta.appendChild(el("span", "", `파일 ID: ${item.provider_file_id}`));
-      if (item.run_id) meta.appendChild(el("span", "", `실행: ${item.run_id}`));
-      meta.appendChild(el("span", "", `갱신: ${fmtDateTime(item.updated_at)}`));
-      if (item.outgoing) {
-        meta.appendChild(el("span", "", `SOLAPI ID: ${item.outgoing.provider_message_id || "-"}`));
-      }
-      card.appendChild(meta);
-
-      const actions = el("div", "actions");
-      if (item.incoming && item.incoming.document_url) {
-        const pdfLink = el("a", "", "수신 팩스 PDF 보기");
-        pdfLink.href = item.incoming.document_url;
-        pdfLink.target = "_blank";
-        pdfLink.rel = "noreferrer";
-        actions.appendChild(pdfLink);
-      }
-      if (item.status === "failed" || item.status === "skipped_existing") {
-        const retryBtn = el("button", "secondary small", "다시 처리(재시도)");
-        retryBtn.type = "button";
-        retryBtn.onclick = () => retryItem(item.provider_file_id, retryBtn);
-        actions.appendChild(retryBtn);
-      }
-      if (actions.childNodes.length > 0) {
-        card.appendChild(actions);
+      const dErr = $("drawerError");
+      if (w.last_error) {
+        dErr.style.display = "block";
+        dErr.textContent = w.last_error;
+      } else {
+        dErr.style.display = "none";
       }
 
-      if (item.inkback) {
-        if (item.inkback.ocr_text) {
-          const d = el("details");
-          d.open = item.status === "processing";
-          d.appendChild(el("summary", "", "전사된 손글씨 내용 보기 (1단계 OCR)"));
-          d.appendChild(el("pre", "text-box", item.inkback.ocr_text));
-          card.appendChild(d);
-        }
-        if (item.inkback.reply_text) {
-          const d = el("details");
-          d.appendChild(el("summary", "", "생성된 답장 본문 보기"));
-          d.appendChild(el("pre", "text-box", item.inkback.reply_text));
-          card.appendChild(d);
-        }
-        if (item.inkback.has_preview_jpg) {
-          const d = el("details");
-          d.appendChild(el("summary", "", "답장 이미지(reply.jpg) 미리보기"));
-          const img = el("img", "preview");
-          img.src = `/fax/auto-reply/runs/${encodeURIComponent(item.inkback.run_id)}/preview.jpg`;
-          img.alt = "생성된 답장 미리보기";
-          d.appendChild(img);
-          card.appendChild(d);
-        }
+      const logBox = $("logConsole");
+      logBox.innerHTML = "";
+      for (const entry of data.logs || []) {
+        const row = el("div", "log-line");
+        row.appendChild(el("span", "t", fmtTime(entry.at)));
+        row.appendChild(el("span", "s", entry.stage));
+        row.appendChild(el("span", "", entry.message));
+        logBox.appendChild(row);
       }
 
-      return card;
+      // If a real processing fax arrives, exit demo preview automatically
+      if (demoMode && data.items?.some((i) => i.status === "processing")) {
+        stopDemo();
+      }
+
+      const activeNow = pickActiveItem(data);
+      renderStage(activeNow);
+      renderDebugPanel(data, activeNow);
+    }
+
+    async function fetchData() {
+      try {
+        const res = await fetch("/fax/auto-reply/monitor-data");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        renderAll(await res.json());
+      } catch (err) {
+        $("liveLabel").textContent = "연결 확인 필요";
+      }
     }
 
     async function retryItem(fileId, btn) {
       btn.disabled = true;
       btn.textContent = "재시도 중...";
       try {
-        const res = await fetch(`/fax/auto-reply/retry/${encodeURIComponent(fileId)}`, { method: "POST" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        // 비동기로 폴링 트리거 후 즉시 화면 갱신해 '진행 중' 상태를 바로 표시
+        await fetch(`/fax/auto-reply/retry/${encodeURIComponent(fileId)}`, { method: "POST" });
         void fetch("/fax/auto-reply/poll-once", { method: "POST" }).finally(() => void fetchData());
-        setTimeout(() => void fetchData(), 500);
-      } catch (err) {
-        alert(`재시도 실패: ${err.message}`);
+      } finally {
         btn.disabled = false;
-        btn.textContent = "다시 처리(재시도)";
+        btn.textContent = "다시 처리";
       }
     }
 
-    $("prepareNewBtn").onclick = async () => {
-      const btn = $("prepareNewBtn");
-      btn.disabled = true;
-      btn.textContent = "새 팩스 준비 중...";
-      try {
-        const res = await fetch("/fax/auto-reply/prepare-new", { method: "POST" });
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          throw new Error(body.detail || `HTTP ${res.status}`);
+    function stopDemo() {
+      demoMode = false;
+      manualStage = null;
+      if (demoTimer) {
+        clearInterval(demoTimer);
+        demoTimer = null;
+      }
+      $("demoBtn").textContent = "시연 미리보기";
+      $("demoBtn").className = "ghost";
+    }
+
+    $("demoBtn").onclick = () => {
+      if (demoMode) {
+        stopDemo();
+        if (latestData) renderAll(latestData);
+        return;
+      }
+      demoMode = true;
+      manualStage = 1;
+      $("demoBtn").textContent = "미리보기 종료";
+      $("demoBtn").className = "coral";
+      if (latestData) renderAll(latestData);
+      else renderStage(DEMO_ITEM);
+
+      demoTimer = setInterval(() => {
+        if (!demoMode) return;
+        manualStage = manualStage >= 4 ? 1 : manualStage + 1;
+        renderStage(DEMO_ITEM);
+      }, 4500);
+    };
+
+    document.querySelectorAll(".rail-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const s = Number(btn.dataset.stage);
+        manualStage = s;
+        if (demoTimer) {
+          clearInterval(demoTimer);
+          demoTimer = null;
         }
+        renderStage(pickActiveItem(latestData));
+      };
+    });
+
+    $("resetBtn").onclick = async () => {
+      const btn = $("resetBtn");
+      btn.disabled = true;
+      btn.textContent = "리셋 중...";
+      try {
+        stopDemo();
+        manualStage = null;
+        await fetch("/fax/auto-reply/reset-display", { method: "POST" });
         $("hideSkipped").checked = true;
         await fetchData();
-      } catch (err) {
-        alert(`새 팩스 준비 실패: ${err.message}`);
       } finally {
         btn.disabled = false;
-        btn.textContent = "새 팩스 다시 넣기";
+        btn.textContent = "리셋";
+      }
+    };
+
+    $("prepareNewBtn").onclick = async () => {
+      stopDemo();
+      manualStage = null;
+      const btn = $("prepareNewBtn");
+      btn.disabled = true;
+      btn.textContent = "준비 중...";
+      try {
+        await fetch("/fax/auto-reply/prepare-new", { method: "POST" });
+        $("hideSkipped").checked = true;
+        await fetchData();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "새 팩스 대기";
       }
     };
 
@@ -782,17 +2405,75 @@
     };
 
     $("toggleWorkerBtn").onclick = async () => {
-      const endpoint = latestWorkerRunning ? "/fax/auto-reply/stop" : "/fax/auto-reply/start";
-      await fetch(endpoint, { method: "POST" });
+      const ep = latestWorkerRunning ? "/fax/auto-reply/stop" : "/fax/auto-reply/start";
+      await fetch(ep, { method: "POST" });
       await fetchData();
     };
 
+    const toggleDrawer = (open) => {
+      $("drawer").classList.toggle("open", open);
+      $("drawerBackdrop").classList.toggle("open", open);
+    };
+    $("openDrawerBtn").onclick = () => toggleDrawer(true);
+    $("closeDrawerBtn").onclick = () => toggleDrawer(false);
+    $("drawerBackdrop").onclick = () => toggleDrawer(false);
+
+    $("closeModalBtn").onclick = () => $("imgModal").classList.remove("open");
+    $("imgModal").onclick = (e) => { if (e.target === $("imgModal")) $("imgModal").classList.remove("open"); };
     $("hideSkipped").onchange = () => void fetchData();
+
+    // Virtual fax modal
+    const closeSim = () => $("simModal").classList.remove("open");
+    $("simFaxBtn").onclick = () => $("simModal").classList.add("open");
+    $("closeSimModalBtn").onclick = closeSim;
+    $("cancelSimBtn").onclick = closeSim;
+    $("simModal").onclick = (e) => { if (e.target === $("simModal")) closeSim(); };
+    $("submitSimBtn").onclick = async () => {
+      const content = $("simTextarea").value.trim();
+      if (!content) return;
+      const btn = $("submitSimBtn");
+      btn.disabled = true;
+      btn.textContent = "투입 중...";
+      try {
+        stopDemo();
+        manualStage = null;
+        const res = await fetch("/fax/auto-reply/simulate-fax", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content, family_id: "p01", child_age: 27 }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        closeSim();
+        await fetchData();
+      } catch (err) {
+        alert(`가상 팩스 투입 실패: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "실제 파이프라인 실행";
+      }
+    };
+
+    $("debugToggle").onclick = () => {
+      const dock = $("debugDock");
+      const collapsed = dock.classList.toggle("collapsed");
+      $("dbgCollapseHint").textContent = collapsed ? "펼치기 ▸" : "접기 ▾";
+    };
 
     void fetchData();
     setInterval(() => {
-      if ($("autoRefresh").checked) void fetchData();
+      if ($("autoRefresh").checked && !demoMode) void fetchData();
     }, 3000);
+    // Live 1-second elapsed timer tick while processing
+    setInterval(() => {
+      if (!latestData) return;
+      const item = pickActiveItem(latestData);
+      if (isLiveProcessing(item) && item.incoming?.created_at) {
+        const startedMs = Date.parse(item.incoming.created_at);
+        if (!Number.isNaN(startedMs)) {
+          $("dbgTimerPill").textContent = `경과 ${Math.max(0, (Date.now() - startedMs) / 1000).toFixed(0)}s`;
+        }
+      }
+    }, 1000);
   </script>
 </body>
 </html>

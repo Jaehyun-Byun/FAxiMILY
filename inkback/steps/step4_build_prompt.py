@@ -99,7 +99,7 @@ def run(run_dir: Path) -> Path:
     stage, child_now = _child_stage(family, persona, snapshot)
     common, rare = answer_moment.things(day)
     history = run_folder.read(run_dir, "history.json")
-    letter_no = len(history.exchanges) + 1
+    letter_no = len(history.exchanges) + 1 + request.known  # known: 기록 밖에서 이미 주고받은 편지 수 (2026-12-11)
     moved_days = (persona.as_of - snapshot.as_of).days if snapshot and persona.as_of > snapshot.as_of else 0
 
     text = materials_loader.prompt_template(request.settings.reply_prompt).render(

@@ -64,18 +64,19 @@ def test_run_writes_letter_picture_and_fax(new_run):
 
 
 def test_photo_is_taped_on_the_letter(new_run):
-    """7단계가 사진을 그렸으면 편지 뒤에 따로 붙이지 않고 편지지 위 글 사이에 테이프로 붙인다 (2026-12-09부터).
-    짧은 답장은 사진을 붙여도 편지지 한 장이고, 팩스도 한 장이다."""
+    """7단계가 사진을 그렸으면 편지지에 테이프로 붙인다. 2026-12-11부터 첫 장은 편지글, 둘째 장 맨 위에 사진을 글 칸 폭으로 붙이고
+    날짜와 서명은 그 밑에 쓴다. 짧은 답장이어도 편지지 두 장, 팩스도 두 장이다."""
     run_dir = ready_run(new_run, photo=PHOTO)
     Image.new("RGB", (1200, 800), (150, 120, 90)).save(run_dir / "photo.jpg")
     step8_render_handwriting.run(run_dir)
 
     with Image.open(run_dir / reply_jpg.FILENAME) as picture:
-        assert picture.size == letter_paper.PAGE
+        assert picture.size == (letter_paper.PAGE[0], letter_paper.PAGE[1] * 2 + letter_paper.GAP)
         pixels = np.asarray(picture).astype(int)
-    brown = (np.abs(pixels - 125) < 20).sum()  # 갈색 사진 (150, 120, 90)은 흑백으로 밝기 125쯤
-    assert brown > 50_000  # 편지지 위에 사진이 붙었다 (사진은 글 칸 폭의 0.44배)
-    assert [page.size for page in fax_pages(run_dir)] == [letter_paper.FAX_PAGE]
+    first, second = pixels[: letter_paper.PAGE[1]], pixels[letter_paper.PAGE[1] + letter_paper.GAP :]
+    brown = lambda part: (np.abs(part - 125) < 20).sum()  # 갈색 사진 (150, 120, 90)은 흑백으로 밝기 125쯤
+    assert brown(first) < 5_000 and brown(second) > 200_000  # 사진은 둘째 장에 글 칸 폭으로 크게
+    assert [page.size for page in fax_pages(run_dir)] == [letter_paper.FAX_PAGE] * 2
 
 
 def test_example_photo_without_file_is_skipped(new_run):

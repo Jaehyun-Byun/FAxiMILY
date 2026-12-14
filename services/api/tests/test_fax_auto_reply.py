@@ -240,3 +240,73 @@ def test_monitor_page_and_data_and_retry(monkeypatch, tmp_path) -> None:
     retry_res = client.post("/fax/auto-reply/retry/F_MON_1")
     assert retry_res.status_code == 200
     assert fax.get_auto_reply("F_MON_1") is None
+
+
+def test_monitor_data_exposes_v5_pipeline_metadata_and_assets(monkeypatch, tmp_path) -> None:
+    runs_dir = _setup_isolated_env(monkeypatch, tmp_path)
+    run_dir = runs_dir / "20261211-232858_p03_v5"
+    run_dir.mkdir()
+    (run_dir / "reply.jpg").write_bytes(b"\xff\xd8\xff\xe0reply-jpeg")
+    (run_dir / "photo.jpg").write_bytes(b"\xff\xd8\xff\xe0photo-jpeg")
+    (run_dir / "reply.pdf").write_bytes(b"%PDF-1.4 reply")
+    (run_dir / "fax_out.tiff").write_bytes(b"II*\x00tiff")
+    (run_dir / "letter.json").write_text(
+        '{"text": "은정이에게\\n요즘 조금 힘들어.", "method": "ocr", "unclear": []}',
+        encoding="utf-8",
+    )
+    (run_dir / "family.json").write_text(
+        '{"family_id": "p03", "parent_name": "최은정", "relation": "엄마", "child_name": "유나", "parent_birth_date": "1968-05-01"}',
+        encoding="utf-8",
+    )
+    (run_dir / "persona.json").write_text(
+        '{"family_id": "p03", "child_name": "유나", "child_age": 24, "parent_age": 24, "year": 1992, "mode": "기억", "as_of": "1992-11-20", "moment": "면접 가는 날 아침"}',
+        encoding="utf-8",
+    )
+    (run_dir / "memories.json").write_text(
+        '{"method": "기억 DB (pgvector, BAAI/bge-m3)", "top_k": [{"id": "m_028", "age": 23, "occurred_on": "1991-09-15", "kind": "사건", "event": "화장실에서 울었다", "score": 0.63}], "talk": [{"id": "t01_5", "n": 1, "who": "parent", "kind": "질문", "text": "웃기지?", "open": true}]}',
+        encoding="utf-8",
+    )
+    (run_dir / "reply.json").write_text(
+        '{"body": "유나에게\\n힘내.", "cited": ["m_028"], "removed": [], "fixes": [{"before": "물 틀어 놓고 울었어.", "after": "화장실에서 울었어.", "why": "근거 없음"}], "warnings": []}',
+        encoding="utf-8",
+    )
+    (run_dir / "photo.json").write_text(
+        '{"wanted": true, "caption": "신문 사러 가던 길", "date_stamp": "\'92 11 18", "made_by": "gemini-nano-banana-2.1", "file": "photo.jpg"}',
+        encoding="utf-8",
+    )
+    (run_dir / "paper.json").write_text(
+        '{"paper": "blank", "label": "완전 백지 (새하얀 종이, 검정 젤펜)", "who": "woman", "kept": false}',
+        encoding="utf-8",
+    )
+    (run_dir / "talk.json").write_text(
+        '{"thread": "p03", "exchange": {"n": 2, "cards": [{"id": "t02_1"}]}, "closed": ["t01_5"], "in_db": true}',
+        encoding="utf-8",
+    )
+
+    fax.claim_auto_reply("F_V5_1", status="sent")
+    fax.update_auto_reply("F_V5_1", status="sent", run_id=run_dir.name, recipient_number="042-350-4594")
+
+    data_res = client.get("/fax/auto-reply/monitor-data")
+    assert data_res.status_code == 200
+    ib = data_res.json()["items"][0]["inkback"]
+    assert ib["family"]["parent_name"] == "최은정"
+    assert ib["letter"]["salutation_line"] == "은정이에게"
+    assert ib["persona"]["as_of"] == "1992-11-20"
+    assert ib["memories"]["top_k"][0]["id"] == "m_028"
+    assert ib["memories"]["talk"][0]["id"] == "t01_5"
+    assert ib["verification"]["passed_sources"] is True
+    assert ib["verification"]["passed_timeline"] is True
+    assert len(ib["verification"]["fixes"]) == 1
+    assert ib["photo"]["date_stamp"] == "'92 11 18"
+    assert ib["paper"]["paper"] == "blank"
+    assert ib["talk"]["letter_no"] == 2
+    assert ib["has_photo_jpg"] is True
+    assert ib["has_reply_pdf"] is True
+
+    photo_res = client.get(f"/fax/auto-reply/runs/{run_dir.name}/photo.jpg")
+    assert photo_res.status_code == 200
+    assert photo_res.headers["content-type"] == "image/jpeg"
+
+    pdf_res = client.get(f"/fax/auto-reply/runs/{run_dir.name}/reply.pdf")
+    assert pdf_res.status_code == 200
+    assert pdf_res.headers["content-type"] == "application/pdf"

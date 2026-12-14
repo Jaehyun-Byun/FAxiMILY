@@ -286,6 +286,7 @@ def start_run(
     photo: bool = False,
     source: str = "sim",
     thread: str = "",
+    known: int = 0,
 ) -> Path:
     """시험 편지로 새 실행 폴더를 만든다. 자녀 나이는 바꿔 볼 수 있고, photo=True면 글 대신 사진을 넣는다.
     편지의 avoid(답장에 나오면 안 되는 말)는 주문서에 옮겨 자동 점검이 쓴다.
@@ -298,6 +299,7 @@ def start_run(
         avoid=letter.avoid,
         settings=settings or data_shapes.Settings(),
         thread=thread,
+        known=known,
     )
     family = load_family(letter.family_id)
     if photo or not letter.text:

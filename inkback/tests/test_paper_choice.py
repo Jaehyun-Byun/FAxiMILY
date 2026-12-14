@@ -151,10 +151,31 @@ def test_reply_picture_is_gray_unless_color_is_asked(tmp_path, monkeypatch):
 
 
 def test_mothers_hand_is_a_little_smaller():
-    """미정(p01)의 글씨는 조금 작게 (HAND_SIZE, 2026-12-10). 상훈(p02)은 그대로."""
+    """미정(p01)의 글씨는 조금 작게 (HAND_SIZE, 2026-12-10). 상훈(p02)도 2026-12-11부터 엄마만큼 작게."""
     mother = letter_paper.with_hand(letter_paper.paper_for(1999), "p01")
     father = letter_paper.with_hand(letter_paper.paper_for(1996, "man"), "p02")
-    assert mother.hand_scale < 1.0 and father.hand_scale == 1.0
+    assert mother.hand_scale < 1.0 and father.hand_scale < 1.0
     big = letter_paper.hand_for(mother.key, hand=mother.hand)
     small = letter_paper.hand_for(mother.key, scale=mother.hand_scale, hand=mother.hand)
     assert small.advance("가") < big.advance("가")
+
+
+
+
+def test_photo_on_its_own_page_with_sign_below():
+    """첫 장(들)은 편지글, 그다음 장 맨 위에 사진을 글 칸 폭으로 가로로 꽉 채워 붙이고, 날짜와 서명은 사진 밑에 쓴다 (2026-12-11)."""
+    from PIL import Image
+    import letter_paper as lp
+
+    for paper in (lp.on_blank(lp.with_hand(lp.paper_for(1999, "woman"), "p01")), lp.on_blank(lp.with_hand(lp.paper_for(1996, "man"), "p02"))):
+        assert paper.photo_at == "end"
+        snap = lp.Snapshot(Image.new("RGB", (900, 600), (120, 120, 120)), caption="사진 밑 글", scene="골목")
+        letter = lp.Letter(body="가나다라 마바사 " * 20, sign="1999년 12월 미정이가", photo=snap)
+        hand = lp.hand_for(paper.key, scale=paper.hand_scale, hand=paper.hand)
+        pages, spot = lp.arrange(letter, paper, hand, 7)
+        per = lp._per_page(paper)
+        assert len(pages) == 2 and (spot.page, spot.line) == (1, 0)
+        assert all(row.kind in ("body", "blank") for row in pages[0])  # 첫 장은 편지글만
+        sign = [i for i, row in enumerate(pages[1]) if row.kind == "sign"]
+        assert sign and sign[0] >= spot.lines  # 서명은 사진과 사진 밑 글 아래
+        assert spot.card.width >= (lp.PAGE[0] - paper.left - paper.right) * 0.95  # 가로로 꽉

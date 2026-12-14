@@ -60,7 +60,7 @@ PROMPT_TEMPLATE = os.getenv("INKBACK_PROMPT", "reply_v5.txt")
 THREADS_DIR = OUT_DIR / "threads"
 
 # 그 시절 사진 부록 (7단계). auto: 편지 몇 통에 한 번 / always: 늘 / never: 붙이지 않는다. 실행마다 settings.photo로 바꾼다
-PHOTO_MODE = os.getenv("INKBACK_PHOTO", "auto")
+PHOTO_MODE = os.getenv("INKBACK_PHOTO", "always")  # 2026-12-11부터 기본은 always: 모든 답장에 그 시절 사진을 붙인다
 PHOTO_EVERY = int(os.getenv("INKBACK_PHOTO_EVERY", "3"))  # auto일 때 대략 몇 통에 한 번 붙이나
 # 사진을 그리는 이미지 모델 (Google Gemini API). .env에 GEMINI_API_KEY가 없으면 7단계 대역이 사진 자리를 그린다 (돈이 들지 않는다)
 # gemini-nano-banana-2.1은 2026년 12월 문서가 권하는 모델이다 (1K 한 장 약 0.034달러). 예전 gemini-2.5-flash-image는 2027년 3월에 닫힌다
@@ -68,14 +68,15 @@ IMAGE_MODEL = os.getenv("INKBACK_IMAGE_MODEL", "gemini-nano-banana-2.1")
 # 가족 폴더의 그 시절 부모 사진(looks_25.jpg 같은 파일)을 이미지 모델에 함께 보내 닮게 그릴까. on일 때만 보낸다.
 # 진짜 가족의 사진이 Google로 나가므로 가족에게 쓰임새를 알리고 동의를 받은 뒤에만 켠다 (기본은 off)
 PHOTO_REFERENCE = os.getenv("INKBACK_PHOTO_REFERENCE", "off").strip().lower() == "on"
-# 편지지 (8단계, 2026-12-10). sheet: Gemini가 그린 시대별 빈 편지지(letter_papers/) (기본) / plain: 줄 없는 흰 종이(A4 복사지)에 검정 젤펜 / blank: 종이 결과 접힌 자국도 없는 완전 백지 / drawn: 코드가 그린 편지지
-PAPER = os.getenv("INKBACK_PAPER", "sheet").strip().lower()
+# 편지지 (8단계, 2026-12-10). sheet: Gemini가 그린 시대별 빈 편지지(letter_papers/) / plain: 줄 없는 흰 종이(A4 복사지)에 검정 젤펜 / blank: 종이 결과 접힌 자국도 없는 완전 백지 (기본, 2026-12-10에 엄마 아빠 모두 이것으로 정했다) / drawn: 코드가 그린 편지지
+PAPER = os.getenv("INKBACK_PAPER", "blank").strip().lower()
 # 답장 그림(reply.jpg)의 색 (2026-12-10). 팩스는 흑백으로만 뽑히므로 기본은 흑백(gray). color면 편지지 색 그대로 둔다
 REPLY_COLOR = os.getenv("INKBACK_REPLY_COLOR", "gray").strip().lower()
 # 같은 편지지를 이어 쓰는 날수 (2026-12-10). 지난 답장과 이번 답장 사이(부모 쪽 날짜)가 이 안이면 같은 편지지, 넘으면 다른 편지지
 PAPER_KEEP_DAYS = int(os.getenv("INKBACK_PAPER_KEEP_DAYS", "45"))
 # 손글씨 다듬기 (가): 글꼴 손글씨를 Gemini로 볼펜 손글씨처럼 다듬는다 (장마다 약 0.04달러). Gemini 키가 없거나 가짜 모드면 하지 않는다
-RESTYLE = os.getenv("INKBACK_RESTYLE", "on").strip().lower() == "on"
+# 2026-12-10부터 기본은 off: 다듬으면 찐백지에 종이 결과 접힌 자국이 생겨 새하얀 종이가 회색이 된다. 켜려면 .env에 INKBACK_RESTYLE=on
+RESTYLE = os.getenv("INKBACK_RESTYLE", "off").strip().lower() == "on"
 RESTYLE_MIN_MATCH = float(os.getenv("INKBACK_RESTYLE_MIN_MATCH", "0.93"))  # 다듬은 글자를 다시 읽어 이만큼 같아야 쓴다
 
 
