@@ -16,7 +16,10 @@
 npm.cmd install
 uv venv .venv --python 3.12
 uv pip install --python .venv\Scripts\python.exe -r services\api\requirements.txt
+uv pip install --python .venv\Scripts\python.exe -r inkback\requirements.txt
 ```
+
+API 서버는 같은 Python으로 `inkback/api_generate.py`를 실행하므로 답장 엔진 패키지도 같은 `.venv`에 설치합니다. 두 파일을 따로 차례로 설치합니다(pillow 버전이 달라 한 번에 넣으면 충돌하고, 나중에 설치한 inkback 쪽 13.0.0이 남습니다. API 테스트는 이 상태에서도 통과합니다).
 
 ## 실행
 

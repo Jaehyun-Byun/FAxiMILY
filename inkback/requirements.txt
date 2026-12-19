@@ -14,6 +14,9 @@ streamlit==1.67.0
 # 사진 편지 읽기 (1단계): 사진을 바로 세우고 줄인다 (streamlit을 깔면 함께 깔린다)
 pillow==13.0.0
 
+# 7단계 사진 부록과 손글씨 다듬기: Gemini 이미지 API를 부른다 (image_api.py)
+httpx==0.28.1
+
 # 3단계 기억 검색: 기억 DB(PostgreSQL + pgvector)에 접속하고, 카드와 편지를 bge-m3 임베딩으로 바꾼다
 # DB 자체는 Docker로 띄운다 (docker-compose.yml, MEMORY_DB.md)
 # sentence-transformers를 깔면 torch와 transformers가 함께 깔린다 (처음 한 번 수 분, 약 1GB)

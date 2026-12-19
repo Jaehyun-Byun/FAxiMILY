@@ -138,8 +138,8 @@ npm.cmd run dev:web                                                        # 웹
 
 - 엔진 단독 실행: `inkback/simulate.py`, `inkback/run_engine.py <실행 폴더>`, studio(`streamlit run studio_app.py`). 자세한 것은 `inkback/README.md`.
 - 기억 DB: `inkback/docker-compose.yml`(PostgreSQL + pgvector). 꺼져 있거나 `INKBACK_MEMORY_DB`가 비어 있으면 3단계가 대역으로 돈다.
-- **주의 (확인한 사실)**: README 설치 순서는 `services/api/requirements.txt`만 설치한다. 그런데 `letter.run_inkback`은 API와 같은 Python(`sys.executable`)으로 `inkback/api_generate.py`를 실행하므로, `inkback/requirements.txt`도 같은 환경에 설치해야 엔진이 돈다.
-- **주의 (확인한 사실)**: `inkback/image_api.py`가 `httpx`를 import하지만 `inkback/requirements.txt`에는 `httpx`가 없다. API 쪽 requirements에는 있다.
+- `letter.run_inkback`은 API와 같은 Python(`sys.executable`)으로 `inkback/api_generate.py`를 실행한다. 그래서 `inkback/requirements.txt`도 같은 `.venv`에 설치해야 한다. 원래 README에는 이 줄이 빠져 있어서 2026-12-19에 추가했다. pillow 버전이 API 12.0.0, inkback 13.0.0으로 달라서 두 파일은 차례로 설치한다. API 테스트는 pillow 13.0.0에서도 49개 모두 통과했다.
+- `inkback/image_api.py`(7단계 사진, 손글씨 다듬기)가 `httpx`를 쓰는데 `inkback/requirements.txt`에 없었다. 2026-12-19에 `httpx==0.28.1`을 추가했다.
 - 작업한 PC에는 `.venv`와 `uv`가 없었다. 아래 테스트는 저장소 밖 임시 가상환경에서 돌렸다.
 
 #### 1-4. 환경변수 (이름만)
@@ -162,7 +162,19 @@ cd inkback;      <python> -m pytest -q -p no:cacheprovider     # 엔진
 inkback 실패를 파일별로 세면 다음과 같다. `test_step4_build_prompt` 17, `test_memory_data` 11, `test_materials_loader` 8, `test_step7_attach_photo` 5, `test_simulate` 5, `test_step6_check_facts`·`test_step2_decide_parent_age`·`test_paper_choice` 각 3, `test_step8_render_handwriting`·`test_contract`·`test_answer_moment` 각 2, `test_step5_write_reply`·`test_step3_search_memories`·`test_reply_checks`·`test_letter_paper` 각 1.
 
 - **Docker(기억 DB)가 꺼져 있어서 생긴 실패가 아니다.** `tests/conftest.py`가 일반 테스트에서는 DB 주소와 API 키를 지우고 대역으로 돌리고(74-75, 91행), DB가 필요한 테스트는 주소가 없으면 skip한다(99, 120행). 8 skipped가 이 경우로 보인다.
-- **추정 원인 (65개를 하나씩 확인하지는 않음)**: 테스트는 이전 데모 데이터(p01=김미정, p02=이순영)를 전제로 한다(예: `test_materials_loader.py:195-198`, "미정이에게"→p01, "Dear 순영"→p02). 그런데 커밋 `f52de1e 데모용 세팅` 이후 데이터는 p01=최은정, p02=변정수, p03=김미정, p04=오상훈이고, 이순영 폴더는 없다. `inkback/README.md`와 `MEMORY_DB.md`의 설명도 아직 이전 데이터 기준이다.
+실패 원인 (2026-12-19, `--tb=short`로 실패 메시지를 확인해 분류):
+
+| 원인 | 예시 | 성격 |
+|---|---|---|
+| A. 데모 가족 교체 (`f52de1e`): 테스트는 p01=김미정, p02=이순영(아들 지훈, 1997-09-09 스냅샷)을 전제로 하는데, 지금은 p01=최은정, p02=변정수, p03=김미정, p04=오상훈이고 이순영이 없다 | `test_materials_loader` "미정이에게"→p03, `test_memory_data` taeho·seongho 없음, `test_step4_build_prompt` "1997년 9월 9일을 사는 26살의 이순영", `test_contract` 묶음의 가족 불일치, `test_simulate` | 테스트가 낡음 |
+| B. 한국 나이로 바꿈 (`f52de1e`, 코드 주석 "임시 데모 세팅"): `data_shapes.Family` 검증, `materials_loader.writer_age_on`, `step2.decide`가 연도-생년+1로 계산한다 | 시험용 가족 `t09`·`p99` 카드가 검증에서 거부됨("1990-01-08이면 20살인데 age가 19다"), 연도가 1년씩 당겨짐(1995→1994, 2030→2029), 스냅샷 나이 21~35 | 의도된 변경, 테스트와 시험 데이터는 만 나이 그대로 |
+| C. `Request.known` 기본값 0→5 (`f52de1e`, "라포가 형성된 상태로 답장") | `test_v5_first_letter_is_a_surprise`: `[처음 받은 편지]` 대신 "6번째 편지" | 의도된 변경 |
+| D. `letter_date`가 연·월만 있는 날짜도 읽게 바뀜 (`f52de1e`) | "2027년 2월 30일"(없는 날)을 None이 아니라 2027-02-15로 읽음 | 버그일 수 있음 |
+| E. 새 데모 데이터의 내용 오류 | p01·p02에 원문(`source_text`)이 빈 카드, p02 `m_078`(1997-03-06)이 1999년생 자녀를 언급, p01 21살(1988-11-05) 스냅샷에 그때 없던 말 '수능', p02 25살(1991-10-15)에 그 뒤 노래 '보이지 않는 사랑' | 데이터를 고칠 문제 |
+| F. 시험 편지 id 중복 | `Sample_input_letters/ue3_수첩첫장.txt`와 `ue3_첫출근.txt` | 데이터를 고칠 문제 |
+| G. 기타 (원인을 끝까지 보지 않음) | `test_step5` 가짜 Claude 응답 부족(`IndexError`, `0b4e441`에서 `claude_api.py`가 바뀜), `test_letter_paper` 사진 위치 | 확인 필요 |
+
+Docker(기억 DB)와는 관계가 없다. `inkback/README.md`와 `MEMORY_DB.md`의 설명도 아직 이전 데이터(김미정·이순영, 만 나이) 기준이다.
 
 #### 1-6. 아직 구현되지 않았거나 PDF와 다른 부분 (요약)
 
