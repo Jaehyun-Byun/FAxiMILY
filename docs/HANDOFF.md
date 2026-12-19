@@ -19,8 +19,9 @@
 | `services/api/app` | FastAPI 서버. 가족·기억·편지 보관, 팩스(Mock, SOLAPI) 송수신, 자동 회신 워커 |
 | `services/api/tests` | API 자동 테스트 (pytest, 외부 호출은 목으로 대체) |
 | `services/api/scripts` | SOLAPI 발신번호 점검(`validate_solapi_fax_sender.py`), 명시적 실발송(`send_solapi_test_fax.py`) |
-| `inkback` | 답장 생성 엔진(9단계). 데이터, 지시문(prompting/), 편지지·글꼴, 단계별 테스트 화면(studio, streamlit) |
+| `inkback` | 답장 생성 엔진(9단계). 데이터, 지시문(prompting/), 편지지·글꼴 |
 | `docs` | 운영 문서와 데모 부모 기록 정리본 |
+| `archive/inkback_legacy` | 웹 대시보드가 쓰지 않는 예전 시험·개발 도구 (2026-12-19에 `inkback/`에서 옮김, 관리하지 않음): `simulate.py`, `studio_app.py`·`studio_tabs/`, `Sample_input_letters/`, `tests/`, `scripts/` |
 
 **apps/web 페이지별 기능**
 
@@ -89,7 +90,7 @@
 | p03 | 김미정 (엄마) | 1974 | 서윤 (딸, 2001-03-06) | 116 |
 | p04 | 오상훈 (아빠) | 1971 | 서윤 (딸, 2001-03-06) | 142 |
 
-그 밖에 `Sample_input_letters/`(시험 편지), `prompting/`(지시서 `reply_v1~v5.txt`와 부품), `letter_papers/`, `fonts/`(가족별 글꼴은 `fonts/hands.json`), `tests/fixtures/families/p99_박선영`(시험 전용 가족)이 있다.
+그 밖에 `prompting/`(지시서 `reply_v1~v5.txt`와 부품), `letter_papers/`, `fonts/`(가족별 글꼴은 `fonts/hands.json`)가 있다. 시험 편지와 시험 전용 가족(`p99_박선영`, `t09`)은 2026-12-19에 `archive/inkback_legacy/`로 옮겼다.
 
 **docs/**: `new-device-setup.md`(새 기기 설치), `solapi.md`(SOLAPI 연동 운영 문서), `p01_최은정_기록정리.txt`, `p02_변정수_기록정리.txt`, `부모님_기록_전체정리.txt`(데모 부모 기록 정리본. 머리말만 확인했고 본문은 읽지 않음).
 
@@ -120,7 +121,7 @@
 | 8 손글씨 렌더 (편지지 + 글꼴, 팩스 TIFF) | `steps/step8_render_handwriting.py` → `letter_paper.py`, `paper_restyle.py`, `fax_tiff.py`, `reply_jpg.py` | `reply.jpg`, `reply.md`, `fax_out.tiff` |
 | 9 편지 기억 (편지 묶음, 대화 카드) | `steps/step9_remember_letters.py` → `letter_thread.py` | `talk.json`, `out/threads/<묶음>/thread.json` |
 
-자동 점검(분량, 호칭, P.S., 금지어 등)은 `reply_checks.py`가 맡는다(5단계, simulate, studio에서 사용).
+자동 점검(분량, 호칭, P.S., 금지어 등)은 `reply_checks.py`가 맡는다(5단계에서 사용).
 
 참고로 API의 `memory.py`(웹에서 입력하는 텍스트 기억, `data/memory.db`)는 엔진에 연결되어 있지 않다. 엔진은 `inkback/Data_families(...)` 폴더와 기억 DB(`memory_store.py`)만 읽는다. inkback 코드에서 `memory.db`를 참조하는 곳을 찾지 못했다.
 
@@ -136,7 +137,7 @@ npm.cmd run dev:web                                                        # 웹
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --app-dir services\api   # API http://127.0.0.1:8000/docs
 ```
 
-- 엔진 단독 실행: `inkback/simulate.py`, `inkback/run_engine.py <실행 폴더>`, studio(`streamlit run studio_app.py`). 자세한 것은 `inkback/README.md`.
+- 엔진 단독 실행: `inkback/run_engine.py <실행 폴더>`, 또는 `api_generate.py`에 표준입력으로 JSON을 넣는다. simulate와 studio는 `archive/inkback_legacy/`로 옮겼다(`inkback/README.md`의 해당 설명은 고치지 않았다).
 - 기억 DB: `inkback/docker-compose.yml`(PostgreSQL + pgvector). 꺼져 있거나 `INKBACK_MEMORY_DB`가 비어 있으면 3단계가 대역으로 돈다.
 - `letter.run_inkback`은 API와 같은 Python(`sys.executable`)으로 `inkback/api_generate.py`를 실행한다. 그래서 `inkback/requirements.txt`도 같은 `.venv`에 설치해야 한다. 원래 README에는 이 줄이 빠져 있어서 2026-12-19에 추가했다. pillow 버전이 API 12.0.0, inkback 13.0.0으로 달라서 두 파일은 차례로 설치한다. API 테스트는 pillow 13.0.0에서도 49개 모두 통과했다.
 - `inkback/image_api.py`(7단계 사진, 손글씨 다듬기)가 `httpx`를 쓰는데 `inkback/requirements.txt`에 없었다. 2026-12-19에 `httpx==0.28.1`을 추가했다.
@@ -157,7 +158,7 @@ cd inkback;      <python> -m pytest -q -p no:cacheprovider     # 엔진
 | 대상 | 결과 |
 |---|---|
 | `services/api/tests` | **49 passed** (경고 1개: starlette 내부 deprecation) |
-| `inkback/tests` | **65 failed, 291 passed, 8 skipped** (약 3분) |
+| `inkback/tests` (지금은 `archive/inkback_legacy/tests`) | **65 failed, 291 passed, 8 skipped** (약 3분). 2026-12-19에 고치지 않고 레거시로 옮겼다 |
 
 inkback 실패를 파일별로 세면 다음과 같다. `test_step4_build_prompt` 17, `test_memory_data` 11, `test_materials_loader` 8, `test_step7_attach_photo` 5, `test_simulate` 5, `test_step6_check_facts`·`test_step2_decide_parent_age`·`test_paper_choice` 각 3, `test_step8_render_handwriting`·`test_contract`·`test_answer_moment` 각 2, `test_step5_write_reply`·`test_step3_search_memories`·`test_reply_checks`·`test_letter_paper` 각 1.
 
@@ -175,6 +176,8 @@ inkback 실패를 파일별로 세면 다음과 같다. `test_step4_build_prompt
 | G. 기타 (원인을 끝까지 보지 않음) | `test_step5` 가짜 Claude 응답 부족(`IndexError`, `0b4e441`에서 `claude_api.py`가 바뀜), `test_letter_paper` 사진 위치 | 확인 필요 |
 
 Docker(기억 DB)와는 관계가 없다. `inkback/README.md`와 `MEMORY_DB.md`의 설명도 아직 이전 데이터(김미정·이순영, 만 나이) 기준이다.
+
+**처리 (2026-12-19)**: 웹 대시보드에서 쓰지 않는 시험용 도구라서 테스트와 데이터를 고치지 않고 `archive/inkback_legacy/`로 옮겼다. 위 E(데모 데이터 내용 오류)는 대시보드가 쓰는 `Data_families(demo)`에 그대로 남아 있다. D(`letter_date`의 없는 날짜 처리)는 지금 동작을 유지하기로 했다. 대시보드 경로는 옮긴 뒤 가짜 모드로 `api_generate.py`를 한 번 실행해 9단계가 끝까지 도는 것을 확인했다(`reply.jpg`, `fax_out.tiff` 생성). 지금 저장소에서 자동 테스트는 `services/api/tests`(49 passed)만 남았다.
 
 #### 1-6. 아직 구현되지 않았거나 PDF와 다른 부분 (요약)
 
